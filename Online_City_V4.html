@@ -1,0 +1,1450 @@
+<!DOCTYPE html>
+<html lang="en" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Online City</title>
+<meta name="claude:search" content="A city portal for residents of Bulgarian cities. Pick a city and the site switches to its flag and colours, with tabs for a city map, petitions, an events calendar, landmarks and a Necessities menu covering food, housing, clothing, schools, transport and healthcare. Clean white design with a dark mode, like a municipal website.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin=""></script>
+<script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js" crossorigin=""></script>
+<style>
+/* VOICE: a calm, trustworthy city portal for every resident.
+   COLOUR and TYPE: Apple-like neutrals (#fbfbfd / #f5f5f7 / #1d1d1f), the city's flag colour (--p) as the single accent;
+   system SF Pro on Apple devices, Inter elsewhere; tight tracking on large headlines.
+   LAYOUT: translucent frosted header, generous whitespace, soft rounded cards, segmented controls. */
+:root{color-scheme:light;--bg:#fbfbfd;--soft:#f5f5f7;--card:#ffffff;--ink:#1d1d1f;--mut:#6e6e73;--line:rgba(0,0,0,.08);--p:#1f6fb2;--pt:var(--p);--on:#fff;--shade:rgba(0,0,0,.12);--glass:rgba(251,251,253,.72);--sh:0 1px 2px rgba(0,0,0,.04),0 6px 24px rgba(0,0,0,.06);--sh2:0 2px 6px rgba(0,0,0,.06),0 18px 48px rgba(0,0,0,.12);--r:20px}
+html[data-mode=dark]{color-scheme:dark;--bg:#000000;--soft:#161618;--card:#1c1c1e;--ink:#f5f5f7;--mut:#98989d;--line:rgba(255,255,255,.1);--pt:color-mix(in srgb,var(--p) 55%,#fff);--shade:rgba(0,0,0,.6);--glass:rgba(22,22,24,.72);--sh:0 0 0 1px rgba(255,255,255,.06);--sh2:0 0 0 1px rgba(255,255,255,.08),0 18px 48px rgba(0,0,0,.6)}
+html,body{background:var(--bg);color:var(--ink);transition:background-color .25s,color .25s}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,"Segoe UI",sans-serif;letter-spacing:-.011em;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display",Inter,system-ui,"Segoe UI",sans-serif;font-weight:700;line-height:1.07;letter-spacing:-.025em;text-wrap:balance;margin:0 0 .4em}
+h1{font-size:clamp(34px,5.4vw,60px)}h2{font-size:clamp(26px,3.4vw,40px)}h3{font-size:19px;letter-spacing:-.015em;font-weight:600}
+a{color:inherit}.mut{color:var(--mut)}.note{font-size:13px;color:var(--mut)}
+.eyebrow{font-size:14px;font-weight:600;color:var(--pt);margin:0 0 8px;letter-spacing:0}
+.band{padding:clamp(40px,6vw,88px) max(5vw,16px)}.wrap{max-width:1180px;margin:0 auto}
+button,select,input{font:inherit}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--pt) 60%,transparent);outline-offset:2px}
+html{scroll-padding-top:80px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{position:sticky;top:0;z-index:1000;background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-bottom:1px solid var(--line)}
+.stripe{height:3px;display:flex}.stripe i{flex:1}
+.hd{display:flex;align-items:center;gap:8px 16px;max-width:1180px;margin:0 auto;padding:6px max(3vw,16px);min-height:56px}
+.brand{display:flex;align-items:center;gap:12px;flex:none}
+.logo{font-weight:700;font-size:19px;letter-spacing:-.02em;white-space:nowrap;text-decoration:none}
+.logo b{color:var(--pt);font-weight:700}
+.citysel{display:flex;align-items:center;gap:8px;position:relative}
+.mini{width:30px;height:20px;border-radius:4px;box-shadow:0 0 0 1px var(--line);display:block;flex:none;position:absolute;left:8px;pointer-events:none}
+select#city{min-height:36px;padding:0 30px 0 46px;border-radius:999px;border:0;background-color:var(--soft);color:var(--ink);font-size:15px;font-weight:600;appearance:none;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 17px) 16px,calc(100% - 12px) 16px;background-size:5px 5px;background-repeat:no-repeat;cursor:pointer;box-shadow:inset 0 0 0 1px var(--line)}
+select#city:hover{background-color:color-mix(in srgb,var(--soft) 80%,var(--ink) 6%)}
+.right{margin-left:auto;display:flex;align-items:center;gap:6px;min-width:0}
+nav{display:flex;gap:2px;align-items:center;flex:none}
+nav>*{flex:none}
+nav>a,.ddb{display:flex;align-items:center;min-height:36px;padding:0 10px;border-radius:999px;text-decoration:none;font-weight:500;font-size:14px;white-space:nowrap;background:none;border:0;color:var(--mut);cursor:pointer;transition:color .15s,background-color .15s}
+nav>a:hover,.ddb:hover{color:var(--ink)}
+nav>a.on,.dd.on>.ddb{background:var(--ink);color:var(--bg)}
+.ddb svg{width:10px;height:10px;margin-left:5px;transition:transform .2s}
+.dd.open .ddb svg{transform:rotate(180deg)}
+.dd{position:relative}
+.menu{position:absolute;right:0;top:calc(100% + 10px);width:280px;max-width:calc(100vw - 24px);background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh2);padding:6px;display:none;z-index:40}
+.dd.open .menu{display:block;animation:pop .18s ease}
+@keyframes pop{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
+.menu a{display:flex;align-items:center;gap:10px;min-height:42px;padding:0 12px;border-radius:10px;text-decoration:none;font-weight:500;font-size:15px}
+.menu a:hover,.menu a.on{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.menu a.on{font-weight:600}
+.menu a b{width:7px;height:7px;border-radius:50%;background:var(--p);flex:none}
+.tog{display:grid;place-items:center;width:36px;height:36px;flex:none;padding:0;border-radius:999px;border:0;background:var(--soft);color:var(--ink);cursor:pointer;box-shadow:inset 0 0 0 1px var(--line)}
+.tog svg{width:17px;height:17px}
+.sr{position:absolute;left:-9999px}
+@media(max-width:1240px){.hd{flex-wrap:wrap;padding-bottom:0}.tog{margin-left:auto}.right{order:3;width:calc(100% + 2*max(3vw,16px));margin:0 calc(-1*max(3vw,16px));padding:4px max(3vw,16px) 8px;overflow-x:auto;scrollbar-width:none;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent)}.right::-webkit-scrollbar{display:none}.dd{position:static}.menu{left:max(3vw,16px);right:auto;top:auto;margin-top:6px;position:fixed}}
+@media(max-width:440px){.logo{font-size:17px}select#city{max-width:150px;font-size:14px}}
+</style>
+<header>
+ <div class="stripe" id="stripe"></div>
+ <div class="hd">
+  <div class="brand">
+   <a class="logo" href="#home">Online <b>City</b></a>
+   <label class="citysel"><svg class="mini" id="mini" viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true"></svg><span class="sr">Choose city</span><select id="city"></select></label>
+  </div>
+  <div class="right">
+   <nav id="nav" aria-label="Main">
+    <a href="#home" data-v="home">Home</a>
+    <a href="#map" data-v="map">Map</a>
+    <a href="#landmarks" data-v="landmarks">Landmarks</a>
+    <a href="#education" data-v="education">Education Centres</a>
+    <a href="#calendar" data-v="calendar">Calendar</a>
+    <a href="#petitions" data-v="petitions">Petitions</a>
+    <div class="dd" id="dd"><button type="button" class="ddb" id="ddb" aria-expanded="false" aria-controls="menu">Living here<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1.5 3.5 5 7l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="menu" id="menu"></div></div>
+    <a href="#about" data-v="about">About</a>
+   </nav>
+  </div>
+  <button type="button" class="tog" id="tog" aria-label="Switch to dark mode" title="Dark mode"></button>
+ </div>
+</header>
+
+<style>
+.view{display:none}.view.show{display:block;animation:fade .35s cubic-bezier(.2,.7,.2,1)}
+@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.lede{font-size:clamp(18px,1.7vw,21px);line-height:1.45;max-width:34em;color:var(--mut)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 22px;border-radius:999px;border:0;background:var(--p);color:var(--on);font-weight:600;font-size:16px;text-decoration:none;cursor:pointer;transition:filter .15s,transform .15s}
+.btn:hover{filter:brightness(1.08)}.btn:active{transform:scale(.98)}
+.btn.ghost{background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink)}
+.btn.link{background:none;color:var(--pt);padding:0 6px}
+.btn.link::after{content:"›";font-size:1.3em;line-height:1;margin-top:-2px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:16px}
+.tile{position:relative;background:var(--card);border-radius:var(--r);padding:24px 24px 22px;text-decoration:none;display:flex;flex-direction:column;gap:6px;box-shadow:var(--sh);transition:transform .25s cubic-bezier(.2,.7,.2,1),box-shadow .25s}
+.tile:hover{transform:translateY(-3px);box-shadow:var(--sh2)}
+.tile .ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:#fff;margin-bottom:10px}
+.tile .ic svg{width:21px;height:21px}
+.tile h3{margin:0}
+.tile .mut{font-size:15px}
+.tile::after{content:"›";position:absolute;right:22px;top:20px;font-size:24px;color:var(--mut);transition:transform .2s}
+.tile:hover::after{transform:translateX(3px)}
+.soft{background:var(--soft)}
+.hero{text-align:center;padding:clamp(56px,9vw,120px) max(5vw,16px) clamp(28px,4vw,48px)}
+.hero .lede{margin:0 auto 28px}
+.hflag{display:inline-flex;align-items:center;gap:10px;font-weight:600;font-size:15px;margin:0 0 18px;color:var(--mut);background:var(--soft);padding:6px 14px 6px 6px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--line)}
+.hflag svg{width:33px;height:22px;border-radius:5px;box-shadow:0 0 0 1px var(--line);flex:none}
+.hero h1{font-size:clamp(44px,8vw,88px);letter-spacing:-.035em;margin-bottom:.25em}
+.hero h1 span{color:var(--pt)}
+.cta{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;align-items:center}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:760px;margin:clamp(36px,5vw,56px) auto 0;border-top:1px solid var(--line)}
+.stat{padding:20px 8px 0;font-size:14px;color:var(--mut)}
+.stat+.stat{border-left:1px solid var(--line)}
+.stat b{display:block;font-size:clamp(24px,3vw,34px);font-weight:700;letter-spacing:-.025em;color:var(--ink);line-height:1.15;margin-bottom:2px}
+.reel{overflow:hidden;padding:8px 0 clamp(40px,6vw,72px);-webkit-mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-image:linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent)}
+.track{display:flex;gap:16px;width:max-content;animation:roll 140s linear infinite}
+.reel:hover .track{animation-play-state:paused}
+@keyframes roll{to{transform:translateX(calc(-50% - 8px))}}
+.ph{position:relative;margin:0;overflow:hidden;flex:none;background:var(--soft)}
+.ph>svg,.ph>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.track .ph{width:clamp(220px,24vw,320px);aspect-ratio:4/5;border-radius:22px;box-shadow:var(--sh)}
+.track figcaption{position:absolute;left:0;right:0;bottom:0;padding:40px 16px 14px;font-size:14px;font-weight:600;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.55));text-align:left;letter-spacing:-.01em}
+.track figcaption small{display:block;font-weight:500;opacity:.8;font-size:12px}
+.sech{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:24px}
+.sech h2{margin:0}
+@media(max-width:560px){.stats{grid-template-columns:1fr}.stat+.stat{border-left:0;border-top:1px solid var(--line)}.stat{padding:14px 0}}
+</style>
+<main>
+<section class="view" id="v-home">
+ <div class="hero">
+  <div class="wrap">
+   <p class="hflag"><svg id="hflag" viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true"></svg><span id="h-region"></span></p>
+   <h1 id="h-title">Welcome</h1>
+   <p class="lede" id="h-lede"></p>
+   <div class="cta"><a class="btn" href="#map">Explore the map</a><a class="btn link" href="#calendar">What's on</a></div>
+   <div class="stats" id="h-stats"></div>
+  </div>
+ </div>
+ <div class="reel" aria-hidden="true"><div class="track" id="track"></div></div>
+ <div class="band soft"><div class="wrap">
+  <div class="sech"><h2>Your city in one place.</h2><a class="btn link" href="#petitions">See what residents want</a></div>
+  <div class="tiles" id="h-tiles"></div>
+ </div></div>
+</section>
+
+<style>
+.prose{max-width:720px}.prose p{margin:0 0 1em}
+.prose p{font-size:18px;line-height:1.6}
+.flagcard{display:flex;gap:24px;align-items:center;flex-wrap:wrap;background:var(--card);box-shadow:var(--sh);border-radius:var(--r);padding:24px;margin:28px 0}
+.flagcard svg{width:180px;height:120px;border-radius:10px;box-shadow:0 0 0 1px var(--line);flex:none}
+.flagcard div{flex:1 1 260px}
+</style>
+<section class="view" id="v-about"><div class="band"><div class="wrap prose">
+ <p class="eyebrow">About</p>
+ <h1>One city. One place.</h1>
+ <p><b>Online City</b> brings everyday city life together in one place: events, where things are, what residents are asking the municipality for, and practical help with housing, schools, transport and health.</p>
+ <p>It's for everyone who lives in the city, whether you were born there, have just moved in, are raising a family, are a student or a pensioner. Choose a city next to the logo and the whole site switches to that city's information and flag colours.</p>
+ <div class="flagcard"><svg id="a-flag" viewBox="0 0 300 200" aria-hidden="true"></svg><div><b id="a-name"></b><br><span class="mut" id="a-desc"></span></div></div>
+ <h3>Where the information comes from</h3>
+ <p>Landmarks, universities and recurring events are real. Prices are rough 2026 ranges in euro (Bulgaria adopted the euro on 1 January 2026), so check current listings before you decide. The petitions are sample entries, and signatures are saved only in your own browser. The coats of arms on the flags are simplified drawings.</p>
+</div></div></section>
+
+<style>
+/* segmented control (calendar, landmarks) */
+.filters{display:inline-flex;flex-wrap:wrap;gap:2px;margin:0 0 24px;padding:3px;border-radius:12px;background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.filters button{min-height:34px;padding:0 16px;border-radius:9px;border:0;background:none;color:var(--ink);cursor:pointer;font-weight:500;font-size:14px;transition:background-color .15s}
+.filters button:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.filters button.on{background:var(--card);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
+/* map */
+.maphead{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap;margin-bottom:24px}
+.maphead h1{margin:0}
+.mapshell{position:relative;height:min(78vh,760px);min-height:520px;border-radius:28px;overflow:hidden;box-shadow:var(--sh2);background:var(--soft);isolation:isolate}
+#lmap{position:absolute;inset:0;background:var(--soft);font:inherit}
+.panel{position:absolute;z-index:500;top:16px;left:16px;bottom:16px;width:356px;display:flex;flex-direction:column;background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);border-radius:22px;box-shadow:var(--sh2);border:1px solid var(--line);overflow:hidden}
+.ptop{padding:14px 14px 10px;display:grid;gap:12px;border-bottom:1px solid var(--line)}
+.search{position:relative}
+.search svg{position:absolute;left:12px;top:50%;width:16px;height:16px;transform:translateY(-50%);color:var(--mut);pointer-events:none}
+.search input{width:100%;min-height:40px;border:0;border-radius:12px;padding:0 12px 0 36px;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink);font-size:16px;outline:none}
+.search input:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--pt) 40%,transparent)}
+.layers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.layer{display:flex;align-items:center;gap:10px;min-height:48px;padding:6px 10px 6px 6px;border-radius:14px;border:0;background:var(--card);color:var(--ink);cursor:pointer;text-align:left;box-shadow:0 0 0 1px var(--line);transition:opacity .15s,box-shadow .15s}
+.layer .gl{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:#fff;flex:none;transition:filter .15s}
+.layer .gl svg{width:17px;height:17px}
+.layer span{display:flex;flex-direction:column;line-height:1.15;font-size:14px;font-weight:600}
+.layer small{font-size:12px;font-weight:500;color:var(--mut)}
+.layer[aria-pressed=false]{opacity:.55;box-shadow:0 0 0 1px var(--line)}
+.layer[aria-pressed=false] .gl{filter:grayscale(1)}
+.layer[aria-pressed=true]{box-shadow:0 0 0 2px var(--lc)}
+.status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut);min-height:18px}
+.status i{width:8px;height:8px;border-radius:50%;background:#34c759;flex:none}
+.status.busy i{background:#ff9f0a;animation:blink 1s infinite}
+.status.off i{background:var(--mut)}
+@keyframes blink{50%{opacity:.3}}
+.plist{list-style:none;margin:0;padding:6px;overflow:auto;flex:1;overscroll-behavior:contain}
+.plist li{display:flex;gap:12px;align-items:center;padding:9px 10px;border-radius:12px;cursor:pointer}
+.plist li:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.plist li.hi{background:color-mix(in srgb,var(--pt) 14%,transparent)}
+.plist .gl{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;flex:none}
+.plist .gl svg{width:15px;height:15px}
+.plist b{display:block;font-weight:600;font-size:15px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plist small{display:block;color:var(--mut);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plist .empty{display:block;text-align:center;color:var(--mut);font-size:14px;padding:28px 16px;cursor:default}
+.plist .empty:hover{background:none}
+.mapctl{position:absolute;z-index:500;right:16px;top:16px;display:flex;flex-direction:column;border-radius:12px;overflow:hidden;background:var(--glass);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);box-shadow:var(--sh2);border:1px solid var(--line)}
+.mapctl button{width:40px;height:40px;display:grid;place-items:center;border:0;background:none;color:var(--ink);cursor:pointer}
+.mapctl button+button{border-top:1px solid var(--line)}
+.mapctl button:hover{background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.mapctl svg{width:18px;height:18px}
+.zoomhint{position:absolute;z-index:500;left:50%;bottom:20px;transform:translateX(calc(-50% + 186px));background:var(--glass);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid var(--line);box-shadow:var(--sh2);padding:8px 16px;border-radius:999px;font-size:14px;font-weight:500;white-space:nowrap;transition:opacity .2s;pointer-events:none}
+.zoomhint[hidden]{display:block;opacity:0;visibility:hidden}
+/* markers */
+.pin{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.3);transition:transform .15s}
+.pin svg{width:15px;height:15px}
+.pin.sm{width:22px;height:22px;border-width:1.5px}.pin.sm svg{width:12px;height:12px}
+.pin.star{width:36px;height:36px;box-shadow:0 0 0 3px rgba(255,255,255,.55),0 3px 10px rgba(0,0,0,.3)}.pin.star svg{width:18px;height:18px}
+.pin.dot{width:12px;height:12px;border-width:2px;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.leaflet-marker-icon:hover .pin.dot{transform:scale(1.6)}
+.pin.dot.on{transform:scale(2.2)}
+.leaflet-marker-icon:hover .pin{transform:scale(1.15)}
+.pin.on{transform:scale(1.3);box-shadow:0 0 0 4px rgba(255,255,255,.7),0 4px 14px rgba(0,0,0,.35)}
+.leaflet-container{font:inherit;background:var(--soft)}
+html[data-mode=dark] #lmap.raster .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9)}
+.leaflet-popup-content-wrapper{border-radius:18px;background:var(--glass);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);color:var(--ink);box-shadow:var(--sh2);padding:0}
+.leaflet-popup-tip{background:var(--card)}
+.leaflet-popup-content{margin:16px 18px;width:274px!important;font-size:14px;line-height:1.45}
+.leaflet-container a.leaflet-popup-close-button{top:8px;right:8px;width:26px;height:26px;border-radius:50%;background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--mut);font:16px/26px system-ui}
+.pop .cat{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--mut);margin-bottom:4px}
+.pop .cat i{width:8px;height:8px;border-radius:50%}
+.pop h4{margin:0 0 4px;font-size:17px;font-weight:700;letter-spacing:-.015em;line-height:1.25;padding-right:20px}
+.pop p{margin:0 0 12px;color:var(--mut)}
+.pop .acts{display:flex;gap:8px}
+.pop .acts a{flex:1;display:flex;align-items:center;justify-content:center;min-height:36px;border-radius:10px;font-weight:600;font-size:14px;text-decoration:none;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink)}
+.pop .acts a.pri{background:var(--p);color:#fff}
+.leaflet-tooltip.lbl{background:var(--glass);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);color:var(--ink);border:0;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.2);font-weight:600;font-size:12px;padding:3px 8px}
+.leaflet-tooltip.lbl::before{display:none}
+.leaflet-control-attribution{background:var(--glass)!important;color:var(--mut)!important;border-radius:8px 0 0 0;font-size:11px}
+.leaflet-control-attribution a{color:var(--mut)!important}
+.mapnote{margin-top:14px}
+.leaflet-bar{border:0!important;border-radius:12px!important;overflow:hidden;box-shadow:var(--sh2)!important}
+.leaflet-bar a{width:40px!important;height:40px!important;line-height:40px!important;font-size:20px!important;background:var(--glass)!important;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);color:var(--ink)!important;border-bottom:1px solid var(--line)!important}
+.leaflet-bar a:last-child{border-bottom:0!important}
+.leaflet-bottom.leaflet-right .leaflet-control-zoom{margin:0 16px 36px 0}
+
+/* opening hours on map */
+.oh-bar{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.oh-tog{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 11px;border-radius:999px;border:0;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink);font-size:12px;font-weight:600;cursor:pointer;transition:background-color .15s,color .15s}
+.oh-tog:hover{background:color-mix(in srgb,var(--ink) 11%,transparent)}
+.oh-tog i{width:7px;height:7px;border-radius:50%;background:#34c759;flex:none}
+.oh-tog[aria-pressed=true]{background:#34c759;color:#fff}
+.oh-tog[aria-pressed=true] i{background:#fff}
+.oh-clock{font-size:12px;font-weight:600;color:var(--mut);font-variant-numeric:tabular-nums;white-space:nowrap}
+.plist .oh-line{display:flex;align-items:center;gap:5px;font-size:12px;margin-top:2px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.oh-dot{width:7px;height:7px;border-radius:50%;flex:none;display:inline-block}
+.oh-dot.open,.oh-dot.h24{background:#28a745}
+.oh-dot.closing,.oh-dot.opening{background:#ff9500}
+.oh-dot.closed{background:#ff3b30}
+.oh-lbl{font-weight:600}
+.oh-lbl.open,.oh-lbl.h24{color:#1f8b3c}
+.oh-lbl.closing,.oh-lbl.opening{color:#c96d00}
+.oh-lbl.closed{color:#d93025}
+html[data-mode=dark] .oh-lbl.open,html[data-mode=dark] .oh-lbl.h24{color:#34d058}
+html[data-mode=dark] .oh-lbl.closing,html[data-mode=dark] .oh-lbl.opening{color:#ffaa33}
+html[data-mode=dark] .oh-lbl.closed{color:#ff5b52}
+.pin{position:relative}
+.pin .p-st{position:absolute;right:-2px;bottom:-2px;width:9px;height:9px;border-radius:50%;border:1.5px solid #fff;box-shadow:0 1px 2px rgba(0,0,0,.35)}
+.pin.sm .p-st{width:7px;height:7px;border-width:1px;right:-1px;bottom:-1px}
+.pin .p-st.open,.pin .p-st.h24{background:#30d158}
+.pin .p-st.closing,.pin .p-st.opening{background:#ff9f0a}
+.pin .p-st.closed{background:#ff453a}
+.pop-oh{background:color-mix(in srgb,var(--ink) 5%,transparent);border-radius:12px;padding:10px 12px;margin:8px 0 12px}
+.pop-oh-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;line-height:1.3}
+.pop-oh-pill{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600}
+.pop-oh-pill.open,.pop-oh-pill.h24{background:rgba(52,199,89,.16);color:#1a7f37}
+.pop-oh-pill.closing,.pop-oh-pill.opening{background:rgba(255,149,0,.18);color:#b85d00}
+.pop-oh-pill.closed{background:rgba(255,59,48,.14);color:#c82820}
+html[data-mode=dark] .pop-oh-pill.open,html[data-mode=dark] .pop-oh-pill.h24{color:#4cd964}
+html[data-mode=dark] .pop-oh-pill.closing,html[data-mode=dark] .pop-oh-pill.opening{color:#ffad33}
+html[data-mode=dark] .pop-oh-pill.closed{color:#ff6961}
+.pop-oh-next{font-size:12px;font-weight:600;color:var(--ink)}
+.pop-oh-today{font-size:12px;color:var(--mut);margin-top:5px;font-variant-numeric:tabular-nums}
+.oh-wk{margin-top:6px;border-top:1px solid var(--line);padding-top:5px;font-size:12px}
+.oh-wk summary{cursor:pointer;color:var(--pt);font-weight:600;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.oh-wk summary::-webkit-details-marker{display:none}
+.oh-wk summary small{color:var(--mut);font-weight:500;font-size:11px}
+.oh-wk ul{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:3px}
+.oh-wk li{display:flex;justify-content:space-between;gap:8px;color:var(--mut);font-variant-numeric:tabular-nums}
+.oh-wk li.td{color:var(--ink);font-weight:600}
+
+@media(max-width:860px){.mapshell{height:auto;min-height:0;display:flex;flex-direction:column;overflow:visible;background:none;box-shadow:none;border-radius:0}#lmap{position:relative;height:62vh;min-height:380px;border-radius:24px;box-shadow:var(--sh2);overflow:hidden}.panel{position:static;width:auto;margin-top:16px;max-height:none;-webkit-backdrop-filter:none;backdrop-filter:none;background:var(--card)}.plist{max-height:420px}.zoomhint{transform:translateX(-50%);bottom:auto;top:calc(62vh - 56px)}}
+</style>
+<section class="view" id="v-map"><div class="band"><div class="wrap">
+ <div class="maphead"><div><p class="eyebrow">City map</p><h1 id="m-title">City map</h1></div><p class="mut" style="margin:0;max-width:30em">Landmarks, shops, bus stops and everyday places. Zoom into a neighbourhood to see everything around you.</p></div>
+ <div class="mapshell">
+  <div id="lmap" role="application" aria-label="Interactive city map"></div>
+  <aside class="panel" aria-label="Places">
+   <div class="ptop">
+    <label class="search"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="m13 13 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="sr">Search places</span><input type="search" id="m-q" placeholder="Search shops, stops, places" autocomplete="off"></label>
+    <div class="layers" id="m-f" role="group" aria-label="Show on map"></div>
+    <div class="oh-bar"><button type="button" class="oh-tog" id="m-open" aria-pressed="false"><i></i>Open now <span id="m-open-n"></span></button><span class="oh-clock" id="m-clk"></span></div>
+    <div class="status" id="m-st" role="status"><i></i><span></span></div>
+   </div>
+   <ul class="plist" id="m-list"></ul>
+  </aside>
+  <div class="mapctl"><button type="button" id="m-fit" title="Show all landmarks" aria-label="Show all landmarks"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/></svg></button><button type="button" id="m-home" title="City centre" aria-label="Go to city centre"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M17.6 2.4 2.7 8.6c-.8.3-.7 1.5.2 1.6l6 1 1 6c.1.9 1.3 1 1.6.2l6.2-14.9c.2-.5-.3-1-.8-.8z"/></svg></button></div>
+  <div class="zoomhint" id="m-hint" hidden>Zoom in to see shops and bus stops</div>
+ </div>
+ <p class="note mapnote">Large pins are curated places and education centres. Opening status uses live local time, curated schedules, OpenStreetMap hours when available, or typical local hours.</p>
+</div></div></section>
+
+<style>
+.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;margin-top:28px}
+.pet{background:var(--card);box-shadow:var(--sh);border-radius:var(--r);padding:24px;display:flex;flex-direction:column;gap:14px}
+.pet h3{flex:1}
+.bar{height:6px;border-radius:99px;background:color-mix(in srgb,var(--ink) 8%,transparent);overflow:hidden}.bar i{display:block;height:100%;background:var(--p);border-radius:99px;transition:width .4s cubic-bezier(.2,.7,.2,1)}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px;background:color-mix(in srgb,var(--pt) 12%,transparent);color:var(--pt)}
+.row{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+.pet .btn{min-height:36px;padding:0 18px;font-size:15px}
+form.new{display:grid;gap:12px;background:var(--card);box-shadow:var(--sh);border-radius:var(--r);padding:24px;margin-top:28px;max-width:640px}
+input[type=text],input[type=date],select.f{min-height:44px;border:0;border-radius:12px;padding:0 14px;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink);font-size:16px;width:100%;outline:none}
+input[type=text]:focus,input[type=date]:focus,select.f:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--pt) 40%,transparent)}
+</style>
+<section class="view" id="v-petitions"><div class="band"><div class="wrap">
+ <p class="eyebrow">Petitions</p>
+ <h1 id="p-title">Available petitions</h1>
+ <p class="mut">Sign the ones you support. Each petition goes to the municipality once it reaches its goal.</p>
+ <p class="note">Sample petitions for demonstration.</p>
+ <div class="pgrid" id="p-list"></div>
+ <form class="new" id="p-form"><h3 style="margin:0">Start a petition</h3>
+  <input type="text" id="p-in" placeholder="What should change in the city?" maxlength="120" required>
+  <button class="btn" type="submit" style="justify-self:start">Publish petition</button></form>
+</div></div></section>
+
+<style>
+/* calendar — Apple-style: segmented controls, filled search, soft cards, quiet month headers */
+.cal-top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:24px;max-width:960px}
+.cal-top h1{margin:0}
+.cal-seg{display:inline-flex;padding:3px;gap:2px;border-radius:12px;background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.cal-seg button{min-height:34px;padding:0 16px;border:0;border-radius:9px;background:none;color:var(--ink);font-weight:500;font-size:14px;cursor:pointer}
+.cal-seg button.on{background:var(--card);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.04)}
+.cal-next{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;background:color-mix(in srgb,var(--p) 9%,var(--card));border-radius:var(--r);padding:18px 22px;margin:0 0 24px;max-width:960px}
+.cal-next b{font-size:18px;font-weight:600;letter-spacing:-.015em}.cal-next .mut{font-size:14px}
+.cal-next .tag{background:var(--p);color:#fff}
+.cal-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 16px;max-width:960px}
+.cal-search{position:relative;flex:1 1 240px;max-width:380px}
+.cal-search::before{content:"";position:absolute;left:13px;top:50%;width:15px;height:15px;transform:translateY(-50%);background:var(--mut);-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='8.5' cy='8.5' r='6' fill='none' stroke='black' stroke-width='2'/%3E%3Cpath d='m13 13 5 5' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='8.5' cy='8.5' r='6' fill='none' stroke='black' stroke-width='2'/%3E%3Cpath d='m13 13 5 5' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;pointer-events:none}
+.cal-search input{min-height:40px;width:100%;border:0;border-radius:12px;padding:0 36px 0 36px;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink);font-size:16px;outline:none}
+.cal-search input:focus{box-shadow:0 0 0 3px color-mix(in srgb,var(--pt) 40%,transparent)}
+.cal-clear{position:absolute;right:7px;top:50%;transform:translateY(-50%);width:22px;height:22px;border:0;border-radius:50%;background:color-mix(in srgb,var(--ink) 25%,transparent);color:var(--bg);cursor:pointer;font-size:15px;line-height:1;display:none}
+.cal-clear.show{display:grid;place-items:center}
+.cal-stat{font-size:13px;color:var(--mut);font-weight:500;margin-left:auto}
+#c-f{margin-bottom:14px}
+#c-f .cd{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:middle}
+#c-f .cnt{color:var(--mut);font-weight:500;margin-left:5px;font-size:12px}
+.cal-months{display:flex;gap:6px;overflow-x:auto;padding:2px 0 12px;margin:0 0 16px;max-width:960px;scrollbar-width:none}
+.cal-months::-webkit-scrollbar{display:none}
+.cal-months button{flex:none;min-height:32px;padding:0 13px;border-radius:999px;border:0;background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink);font-size:13px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background-color .15s}
+.cal-months button:hover{background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.cal-months button.on{background:var(--ink);color:var(--bg);font-weight:600}
+.cal-months button.empty{color:var(--mut)}
+.cal-months .mdot{width:5px;height:5px;border-radius:50%;background:var(--pt)}
+.cal-months button.on .mdot{background:var(--bg)}
+.cal{display:grid;gap:12px;max-width:960px}
+.cal>p{margin:8px 0}
+.cal-mhd{font-size:13px;font-weight:600;letter-spacing:.02em;text-transform:uppercase;color:var(--mut);margin:20px 0 0;padding:0 4px}
+.cal-mhd:first-child{margin-top:0}
+.ev{display:grid;grid-template-columns:128px minmax(0,1fr) auto;gap:14px 20px;background:var(--card);box-shadow:var(--sh);border-radius:18px;padding:18px 22px;align-items:start;transition:box-shadow .2s,transform .2s}
+.ev:hover{box-shadow:var(--sh2)}
+.ev.soon .when::before{content:"Soon";display:table;font-size:11px;font-weight:600;letter-spacing:0;color:#fff;background:var(--p);border-radius:999px;padding:1px 8px;margin-bottom:6px}
+.when{font-size:19px;font-weight:700;letter-spacing:-.02em;color:var(--ink);line-height:1.2}
+.ev.soon .when{color:var(--pt)}
+.when small{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;letter-spacing:0;color:var(--mut);margin-top:6px}
+.when .dot{width:8px;height:8px;border-radius:50%;flex:none}
+.when .you{display:block;font-size:12px;font-weight:600;letter-spacing:0;color:var(--pt);margin-top:4px}
+.ev-body b{font-size:17px;font-weight:600;letter-spacing:-.012em;line-height:1.3;display:block}
+.ev-meta{font-size:14px;color:var(--mut);margin-top:3px}
+.ev-desc{font-size:15px;color:var(--mut);margin:6px 0 0;line-height:1.45}
+.ev-act{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.ev-btn{min-height:32px;padding:0 13px;border-radius:999px;border:0;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink);font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;transition:background-color .15s}
+.ev-btn:hover{background:color-mix(in srgb,var(--ink) 12%,transparent)}
+.ev-btn.saved{background:var(--p);color:var(--on)}
+.ev-btn.del{width:32px;padding:0;font-size:17px}
+.ev-btn.del:hover{background:#ff3b30;color:#fff}
+.cal-grid-wrap{max-width:960px;display:none;background:var(--card);box-shadow:var(--sh);border-radius:var(--r);padding:20px;margin-bottom:20px}
+.cal-grid-wrap.show{display:block}
+.cal-gnav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.cal-gnav h2{font-size:24px;margin:0}
+.cal-gbtns{display:flex;gap:6px}
+.cal-gbtns button{min-height:34px;padding:0 14px;border-radius:999px;border:0;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink);font-weight:600;font-size:13px;cursor:pointer}
+.cal-gbtns button:hover{background:color-mix(in srgb,var(--ink) 12%,transparent)}
+.cal-wk,.cal-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cal-wk span{text-align:center;font-size:12px;font-weight:600;color:var(--mut);padding:4px 0;text-transform:uppercase;letter-spacing:.03em}
+.cal-day{min-height:78px;background:var(--soft);border:0;border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:4px;cursor:pointer;text-align:left;color:var(--ink);align-items:stretch;transition:background-color .15s}
+.cal-day:hover{background:color-mix(in srgb,var(--ink) 8%,var(--soft))}
+.cal-day.out{opacity:.35;background:none;cursor:default}
+.cal-day.today .cal-dn{background:#ff3b30;color:#fff;border-radius:999px;width:24px;height:24px;display:grid;place-items:center;margin:-4px 0 0 -4px}
+.cal-day.sel{background:color-mix(in srgb,var(--p) 14%,var(--card));box-shadow:inset 0 0 0 2px var(--p)}
+.cal-dn{font-size:13px;font-weight:600;line-height:1}
+.cal-dots{display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.cal-pill{font-size:11px;font-weight:600;color:#fff;border-radius:5px;padding:1px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4}
+.cal-gsub{margin:18px 0 0;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.cal-gsub h3{margin:0;font-size:17px}
+.cal-msg{font-size:14px;font-weight:600;color:var(--pt);min-height:1.2em}
+@media(max-width:680px){.ev{grid-template-columns:1fr;gap:8px;padding:16px 18px}.ev-act{justify-content:flex-start}.cal-grid-wrap{padding:12px}.cal-day{min-height:52px;padding:5px}.cal-pill{font-size:0;height:6px;width:6px;border-radius:50%;padding:0}.cal-dots{flex-direction:row;flex-wrap:wrap;gap:3px}}
+</style>
+<section class="view" id="v-calendar"><div class="band"><div class="wrap">
+ <div class="cal-top">
+  <div><p class="eyebrow">What's on</p><h1 id="c-title">City calendar</h1></div>
+  <div class="cal-seg" id="c-mode" role="group" aria-label="Calendar view">
+   <button type="button" data-cm="list" class="on">List</button>
+   <button type="button" data-cm="grid">Month grid</button>
+  </div>
+ </div>
+ <div class="cal-next" id="c-next" style="display:none"></div>
+ <div class="cal-tools">
+  <div class="cal-search">
+   <input type="search" id="c-q" placeholder="Search events, venues..." aria-label="Search calendar events">
+   <button type="button" class="cal-clear" id="c-qclr" aria-label="Clear search">&times;</button>
+  </div>
+  <span class="cal-stat" id="c-stat"></span>
+ </div>
+ <div class="filters" id="c-f"></div>
+ <div class="cal-months" id="c-months" role="tablist" aria-label="Filter by month"></div>
+ <div class="cal-grid-wrap" id="c-grid-wrap">
+  <div class="cal-gnav">
+   <h2 id="c-glabel"></h2>
+   <div class="cal-gbtns">
+    <button type="button" id="c-gprev" aria-label="Previous month">‹</button>
+    <button type="button" id="c-gtoday">Today</button>
+    <button type="button" id="c-gnext" aria-label="Next month">›</button>
+   </div>
+  </div>
+  <div class="cal-wk"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+  <div class="cal-days" id="c-grid"></div>
+  <div class="cal-gsub"><h3 id="c-gsub"></h3><button type="button" class="ev-btn" id="c-gclear" style="display:none">Show full month</button></div>
+ </div>
+ <div class="cal" id="c-list"></div>
+ <p class="note">Recurring annual events and resident submissions. Exact dates for some festivals change slightly each year, so check with the organiser before you go.</p>
+ <form class="new" id="c-form"><h3 style="margin:0">Add an event</h3>
+  <input type="text" id="c-name" placeholder="Event name" maxlength="80" required>
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px"><input type="date" id="c-date" required><select class="f" id="c-type"><option>Concert</option><option>Exhibition</option><option>Sport</option><option>School</option><option>Community</option></select></div>
+  <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px"><input type="text" id="c-place" placeholder="Venue or area (optional)" maxlength="70"><input type="text" id="c-desc" placeholder="Short description (optional)" maxlength="140"></div>
+  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><button class="btn" type="submit">Add to calendar</button><span class="cal-msg" id="c-msg" aria-live="polite"></span></div></form>
+</div></div></section>
+
+<style>
+.nlay{display:grid;grid-template-columns:230px minmax(0,1fr);gap:28px;align-items:start}
+.side{position:sticky;top:90px;display:grid;gap:2px;background:var(--card);box-shadow:var(--sh);border-radius:16px;padding:6px}
+.side a{min-height:40px;display:flex;align-items:center;padding:0 12px;border-radius:10px;text-decoration:none;font-weight:500;font-size:15px}
+.side a:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.side a.on{background:var(--p);color:var(--on);font-weight:600}
+.nsec{background:var(--card);box-shadow:var(--sh);border-radius:var(--r);padding:clamp(22px,3.4vw,40px)}
+.nsec h2{display:flex;align-items:center;gap:12px;font-size:clamp(24px,2.8vw,32px)}
+.nsec h2 i{width:10px;height:10px;border-radius:50%;background:var(--p);flex:none}
+.nsec ul{padding-left:1.2em;margin:.4em 0}.nsec li{margin:.4em 0}
+.nsec li::marker{color:var(--mut)}
+.nsec h3{margin-top:1.4em}
+table{border-collapse:collapse;width:100%;margin:8px 0 16px}td,th{border-bottom:1px solid var(--line);padding:12px 6px;text-align:left}th{font-size:13px;font-weight:600;color:var(--mut)}td.n,th.n{text-align:right;white-space:nowrap}
+.tot{font-size:clamp(34px,5vw,52px);font-weight:700;letter-spacing:-.03em;color:var(--ink)}
+.pager{display:flex;justify-content:space-between;gap:10px;margin-top:20px;flex-wrap:wrap}
+@media(max-width:760px){.nlay{grid-template-columns:1fr}.side{position:static;display:flex;flex-wrap:wrap}}
+</style>
+<section class="view" id="v-need"><div class="band"><div class="wrap">
+ <p class="eyebrow">Living here</p>
+ <h1 id="n-title">Necessities</h1>
+ <p class="mut lede">Practical information for living in the city. Prices are approximate 2026 ranges in euro.</p>
+ <div class="nlay"><nav class="side" id="n-side" aria-label="Necessities topics"></nav><div><div id="n-body"></div><div class="pager" id="n-pager"></div></div></div>
+</div></div></section>
+
+<style>
+.lgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:20px}
+.lm{background:var(--card);box-shadow:var(--sh);border-radius:24px;overflow:hidden;display:flex;flex-direction:column;transition:transform .25s cubic-bezier(.2,.7,.2,1),box-shadow .25s}
+.lm:hover{transform:translateY(-3px);box-shadow:var(--sh2)}
+.lm .ph{height:200px}
+.lm div{padding:20px 22px 22px;display:flex;flex-direction:column;gap:8px;flex:1}
+.lm .mut{font-size:15px}
+.lm .go{margin:auto 0 0;display:flex;gap:18px;flex-wrap:wrap;padding-top:6px}
+.lm .go a{font-weight:600;font-size:15px;color:var(--pt);text-decoration:none}
+.lm .go a:hover{text-decoration:underline}
+</style>
+<section class="view" id="v-landmarks"><div class="band"><div class="wrap">
+ <p class="eyebrow">Landmarks</p>
+ <h1 id="l-title">Landmarks</h1>
+ <p class="mut">The places that make the city what it is.</p>
+ <div class="filters" id="l-f"></div>
+ <div class="lgrid" id="l-list"></div>
+</div></div></section>
+
+<style>
+/* education centres */
+.edu-top{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.edu-top h1{margin:0}
+.edu-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 22px}
+.edu-st{background:var(--card);box-shadow:var(--sh);border-radius:16px;padding:14px 18px}
+.edu-st b{display:block;font-size:26px;font-weight:700;letter-spacing:-.025em;line-height:1.15;color:var(--ink)}
+.edu-st span{font-size:13px;color:var(--mut);font-weight:500}
+.edu-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:0 0 14px}
+.edu-tools .cal-search{max-width:420px}
+#e-f{margin-bottom:20px}
+#e-f .cd{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;vertical-align:middle}
+#e-f .cnt{color:var(--mut);font-weight:500;margin-left:5px;font-size:12px}
+.edu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:16px}
+.edu-card{background:var(--card);box-shadow:var(--sh);border-radius:var(--r);padding:20px 22px;display:flex;flex-direction:column;gap:8px;transition:transform .22s cubic-bezier(.2,.7,.2,1),box-shadow .22s}
+.edu-card:hover{transform:translateY(-2px);box-shadow:var(--sh2)}
+.edu-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.edu-badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--ec) 13%,transparent);color:var(--ec)}
+.edu-badge i{width:7px;height:7px;border-radius:50%;background:var(--ec)}
+.edu-card h3{margin:2px 0 0;font-size:18px;line-height:1.25}
+.edu-bg{font-size:13px;color:var(--mut);font-weight:500;margin-top:-4px}
+.edu-desc{font-size:14.5px;color:var(--mut);margin:2px 0 4px;line-height:1.45;flex:1}
+.edu-meta{display:grid;gap:4px;font-size:13px;color:var(--mut);padding-top:8px;border-top:1px solid var(--line)}
+.edu-meta div{display:flex;align-items:center;gap:7px}
+.edu-meta svg{width:14px;height:14px;flex:none;opacity:.75}
+.edu-acts{display:flex;gap:16px;flex-wrap:wrap;padding-top:6px}
+.edu-acts a{font-weight:600;font-size:14px;color:var(--pt);text-decoration:none}
+.edu-acts a:hover{text-decoration:underline}
+.edu-city{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--soft);color:var(--mut)}
+@media(max-width:700px){.edu-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section class="view" id="v-education"><div class="band"><div class="wrap">
+ <div class="edu-top">
+  <div><p class="eyebrow">Education Centres</p><h1 id="e-title">Education centres</h1></div>
+  <div class="cal-seg" id="e-scope" role="group" aria-label="City scope">
+   <button type="button" data-es="city" class="on" id="e-sc-city">This city</button>
+   <button type="button" data-es="all">All 9 cities</button>
+  </div>
+ </div>
+ <p class="mut lede" id="e-lede" style="margin:0 0 22px">Universities, academies, language &amp; mathematics high schools, vocational colleges and primary schools.</p>
+ <div class="edu-stats" id="e-stats"></div>
+ <div class="edu-tools">
+  <div class="cal-search">
+   <input type="search" id="e-q" placeholder="Search university, school, language, IT, area..." aria-label="Search education centres">
+   <button type="button" class="cal-clear" id="e-qclr" aria-label="Clear search">&times;</button>
+  </div>
+  <span class="cal-stat" id="e-stat"></span>
+ </div>
+ <div class="filters" id="e-f"></div>
+ <div class="edu-grid" id="e-list"></div>
+ <p class="note" style="margin-top:20px">Typical academic &amp; administrative visiting hours are shown. Admissions offices and school shifts may vary during holidays and exam periods.</p>
+</div></div></section>
+</main>
+
+<style>
+footer{border-top:1px solid var(--line);background:var(--soft);font-size:13px}
+footer .wrap{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:24px max(5vw,16px)}
+</style>
+<footer><div class="wrap"><b>Online City</b><span class="mut" id="f-txt"></span></div><div class="stripe" id="stripe2"></div></footer>
+
+<script>
+{
+/* Flags: field layout from the cities' official descriptions; coats of arms simplified. */
+const C={
+sofia:{n:"Sofia",bg:"София",reg:"Capital city",pop:"≈1.2 million",p:"#1f6fb2",fl:{h:[["#7cc3ee",1]],arms:{x:150,y:100,s:1,q:["#c8102e","#1f5fa8","#2e7d32","#d4a017"],crown:1,ribbon:1}},bar:["#7cc3ee","#d4a017","#c8102e"],
+ fd:"Light blue flag with the city coat of arms in the centre: a shield with a gold crown above and a red ribbon with the motto below.",
+ lede:"Bulgaria's capital at the foot of Vitosha mountain, with the most jobs, culture, universities and services in the country, and the highest prices.",
+ rent:[["Studio",450,650],["One-bedroom flat",550,800],["Two-bedroom flat",750,1100],["Three-bedroom flat",1000,1500]],
+ unis:["Sofia University \"St. Kliment Ohridski\"","Technical University of Sofia","University of National and World Economy (UNWE)","Medical University – Sofia","New Bulgarian University"],
+ malls:"The Mall, Paradise Center, Serdika Center, Mall of Sofia, Vitosha Boulevard.",
+ trans:"Metro (4 lines), trams, buses and trolleybuses run by the Sofia Urban Mobility Centre. Monthly cards are discounted for students, pupils and pensioners.",
+ E:[["Mar 3","Liberation Day ceremony & parade","Community","National Assembly Square","National holiday flag-raising, wreath-laying and evening fireworks in the city centre.",[3],3],["Mar","Sofia International Film Festival","Exhibition","NDK & Cinema House","Flagship international cinema showcase with premieres, Q&As and retrospectives.",[3],0],["Apr","Sofia Spring 360 Half Marathon","Sport","Vasil Levski Stadium","Fast urban race through central boulevards with 5 km, 10 km and half-marathon routes.",[4],0],["May","Sofia Science Festival","School","Sofia Tech Park","Talks, hands-on workshops and experiments for students, teachers and families.",[5],0],["May","European Night of Museums & Galleries","Exhibition","Central museums & galleries","Late-night free entry, guided tours and special installations across Sofia's museums.",[5],0],["May 24","Education & Culture Day procession","School","National Library & City Centre","Festive march celebrating Bulgarian letters, schools, universities and teachers.",[5],24],["May–Jun","Sofia Music Weeks","Concert","Bulgaria Hall & NDK","International classical, chamber and orchestral music festival founded in 1970.",[5,6],0],["Jun","Vitosha 100 Ultramarathon & MTB","Sport","Boyana & Vitosha Mountain","Iconic 100 km mountain bike and trail running loop around Mount Vitosha.",[6],0],["Jun","Sofia Design Week","Exhibition","Toplocentrala & central spaces","Exhibitions, talks and studios highlighting Bulgarian and European design.",[6],0],["Jul","A to JazZ Festival","Concert","South Park 2","Free three-day open-air jazz, soul and funk festival on the lawns of South Park.",[7],0],["Jul–Sep","Sofia Summer Fest","Concert","Behind Earth & Man Museum","Open-air stage hosting concerts, stand-up, cinema and family weekends all summer.",[7,8,9],0],["Sep 15","First day of school","School","Schools citywide","Opening ceremonies in every schoolyard across Sofia.",[9],15],["Sep 17","Sofia Day – city holiday","Community","St. Sofia Church & City Centre","Official municipal holiday with free museum entry, ceremonies and open-air concerts.",[9],17],["Oct","Wizz Air Sofia Marathon","Sport","Battenberg Square","Bulgaria's largest road race (42 km, 21 km, 10 km and 5 km) through the historic core.",[10],0],["Dec","Sofia International Book Fair","Exhibition","National Palace of Culture (NDK)","Over 150 publishers, author signings and literary events across five floors.",[12],0],["Dec","Christmas market in the centre","Community","City Garden","Wooden chalets, mulled wine, crafts, children's stage and festive lights.",[12],0],["Dec 31","New Year's open-air concert","Concert","Knyaz Aleksandar I Square","Traditional midnight countdown with live bands and folklore ensembles.",[12],31]]},
+plovdiv:{n:"Plovdiv",bg:"Пловдив",reg:"Plovdiv Province · city of the hills",pop:"≈350,000",p:"#00838a",fl:{h:[["#2cc4cc",64],["#215732",72],["#2cc4cc",64]],arms:{x:150,y:100,s:1,q:["#1f6fb2","#efb33f","#215732","#861f41"]}},bar:["#2cc4cc","#215732","#efb33f"],
+ fd:"Three horizontal stripes, blue–green–blue (64:72:64), with the coat of arms in the centre. Adopted in 1997.",
+ lede:"One of Europe's oldest living cities: a Roman theatre still in use, the creative Kapana district and a calmer pace than the capital.",
+ rent:[["Studio",330,450],["One-bedroom flat",380,550],["Two-bedroom flat",500,750],["Three-bedroom flat",650,950]],
+ unis:["Plovdiv University \"Paisii Hilendarski\"","Medical University – Plovdiv","Agricultural University – Plovdiv","Academy of Music, Dance and Fine Arts"],
+ malls:"Mall Plovdiv, Markovo Tepe Mall, the main pedestrian street.",
+ trans:"City buses only; the centre is compact and walkable. Discounted monthly cards for pupils, students and pensioners.",
+ E:[["Feb–Mar","Vinaria Wine & Gourmet Exhibition","Exhibition","International Fair Plovdiv","International showcase of Bulgarian wineries, tastings and artisan producers.",[2,3],0],["Mar 3","Liberation Day celebrations","Community","Bunardzhika Hill & Central Square","Memorial ceremonies and festive concerts across the centre.",[3],3],["May","Plovdiv Marathon & Half Marathon","Sport","Central Square & Rowing Canal","Flat city course linking historic streets with the scenic Rowing Canal.",[5],0],["May 24","Education & Culture Day procession","School","Main Street & Stefan Stambolov Sq.","Parade of Plovdiv schools, university faculties and brass bands.",[5],24],["May–Jun","One Dance Festival","Concert","Boris Hristov House of Culture","International contemporary dance festival bringing ensembles from across the globe.",[5,6],0],["Jun","Kapana Fest","Concert","Kapana Creative District","Three-day street festival with live stages, craft bazaars and open-air workshops.",[6],0],["Jun–Sep","Opera Open at the Ancient Theatre","Concert","Ancient Roman Theatre","Summer opera, ballet and symphonic performances under the stars.",[6,7,8,9],0],["Jul","Hills of Rock Festival","Concert","Rowing Canal","Major three-day rock and metal festival with international headliners.",[7],0],["Aug","International Rowing Regatta","Sport","Plovdiv Rowing Canal","Championship regattas and youth races at the Olympic-standard rowing venue.",[8],0],["Sep 6","Unification Day & Plovdiv Day","Community","Unification Square","City holiday marking the 1885 Unification with ceremonies and evening fireworks.",[9],6],["Sep 15","First day of school","School","Schools citywide","Start of the academic year across all Plovdiv schools.",[9],15],["Sep","Night of Museums and Galleries","Exhibition","Old Town & City Centre","Late-night exhibitions, performances and open ateliers throughout Plovdiv.",[9],0],["Sep","International Plovdiv Fair","Exhibition","Fair Grounds, Maritsa North","Historic autumn technical fair with industry pavilions and innovations.",[9],0],["Oct","Plovdiv Cycling & Trail Run","Sport","Youth Hill & Rowing Canal","Community cycling ride and autumn running races for all ages.",[10],0],["Nov","Plovdiv Jazz Fest","Concert","Boris Hristov House of Culture","Autumn showcase of leading Bulgarian and international jazz musicians.",[11],0],["Nov","Young Wine Parade","Community","Old Town revival houses","Tastings of the new harvest hosted inside historic Plovdiv mansions.",[11],0],["Dec","Kapana Christmas Bazaar","Community","Kapana & Central Square","Festive market with handmade gifts, seasonal food and live acoustic sets.",[12],0]]},
+varna:{n:"Varna",bg:"Варна",reg:"Varna Province · sea capital",pop:"≈330,000",p:"#1577b8",fl:{h:[["#6db6e8",1]],arms:{x:150,y:100,s:1,q:["#c8102e","#1f5fa8","#1f5fa8","#d4a017"],wall:1}},bar:["#6db6e8","#ffffff","#d4a017"],
+ fd:"Light blue flag with the city coat of arms in the centre.",
+ lede:"Bulgaria's sea capital: beaches and the Sea Garden right next to the centre, a big port, and a city that fills up every summer.",
+ rent:[["Studio",380,500],["One-bedroom flat",420,600],["Two-bedroom flat",550,850],["Three-bedroom flat",700,1100]],
+ unis:["Medical University – Varna","Technical University – Varna","University of Economics – Varna","Nikola Vaptsarov Naval Academy","Varna Free University"],
+ malls:"Grand Mall Varna, Delta Planet Mall, Mall Varna, Knyaz Boris I pedestrian street.",
+ trans:"City buses and trolleybuses with discounted monthly cards. Rents rise during the summer season.",
+ E:[["Mar 3","Liberation Day ceremony","Community","Dormition Cathedral Square","Official parade, floral tributes and festive brass concert.",[3],3],["Apr","University & High School Open Days","School","University of Economics & Naval Academy","Campus tours, science demos and admissions Q&As for prospective students.",[4],0],["May","Varna Marathon","Sport","Nezavisimost Square & Sea Garden","Coastal road marathon, half marathon and 10 km run along the bay.",[5],0],["May","Night of Museums in Varna","Exhibition","Archaeological Museum & Roman Baths","Evening guided tours, historic reenactments and free museum access.",[5],0],["May 24","Education & Culture Day parade","School","Slivnitsa Blvd & City Centre","Traditional student procession celebrating Bulgarian education and alphabet.",[5],24],["Jun–Jul","Varna Summer International Music Festival","Concert","Festival & Congress Centre","Bulgaria's oldest music festival featuring symphonies, chamber music and opera.",[6,7],0],["Jul","International Ballet Competition (even years)","Concert","Summer Theatre, Sea Garden","Prestigious global ballet competition held outdoors in the Sea Garden.",[7],0],["Aug","Galata–Varna Open-Water Swim Marathon","Sport","Cape Galata to Second Buna","Historic 4.5 km open-sea swimming race across Varna Bay.",[8],0],["Aug","Cor Caroli Sailing Regatta","Sport","Varna Bay & Port Varna","Annual offshore yachting regatta along the Black Sea coast.",[8],0],["Aug","Varna Summer Jazz Festival","Concert","Archaeological Museum courtyard","Intimate open-air concerts by Bulgarian and European jazz quartets.",[8],0],["Aug","Alley of the Book – Varna Book Fair","Exhibition","Sevastopol to Sea Garden","Open-air summer book market with author readings and children's corners.",[8],0],["Aug 15","Varna Day – city holiday","Community","Sea Garden & Port Varna","City feast day with morning liturgy, regatta, concerts and evening fireworks.",[8],15],["Aug–Sep","Love is Folly Film Festival","Exhibition","Festival & Congress Centre","International film festival dedicated to world cinema and romance.",[8,9],0],["Sep","World Animated Film Festival","Exhibition","Festival & Congress Centre","Screenings, student films and masterclasses from international animators.",[9],0],["Sep 15","First day of school","School","Schools citywide","Traditional opening bells and celebrations across Varna schools.",[9],15],["Dec","Christmas Fair & Ice Rink","Community","Nezavisimost Square","Holiday stalls, charity concerts and outdoor skating in the city centre.",[12],0]]},
+burgas:{n:"Burgas",bg:"Бургас",reg:"Burgas Province · city of sea and lakes",pop:"≈200,000",p:"#00468c",fl:{h:[["#ffffff",2],["#00468c",1]],arms:{x:75,y:66,s:.8,q:["#00468c","#fbc501","#fbc501","#00468c"]}},bar:["#ffffff","#00468c","#fbc501"],
+ fd:"White over blue, with the white field twice as tall as the blue, and the coat of arms in the white field.",
+ lede:"A sea city surrounded by three lakes: a long Sea Garden, bike lanes, nature reserves and a relaxed pace.",
+ rent:[["Studio",330,450],["One-bedroom flat",380,520],["Two-bedroom flat",480,720],["Three-bedroom flat",600,900]],
+ unis:["Burgas University \"Prof. Dr. Asen Zlatarov\"","Burgas Free University"],
+ malls:"Mall Galleria Burgas, Aleksandrovska pedestrian street.",
+ trans:"City buses and a bike-sharing network. Rents rise during the summer season.",
+ E:[["Feb 6","Liberation of Burgas Day","Community","Atanas Sirekov Square","Commemorative ceremony and historical exhibition marking 6 February 1878.",[2],6],["Apr–May","Flora Burgas flower exhibition","Exhibition","Flora Expo Centre, Sea Garden","National floral exhibition with landscaped displays, plants and garden craft.",[4,5],0],["May","Burgas Run & Coastal Cycling","Sport","Sea Garden & Salt Pans trail","Spring community run and bike ride along the Atanasovsko Lake path.",[5],0],["May 24","Education & Culture Day","School","Aleksandrovska St. & Troykata Sq.","Festive march of Burgas schools, choirs and youth ensembles.",[5],24],["Jun","Burgas Open-Air Theatre Nights","Concert","Summer Theatre, Sea Garden","Visiting theatre productions, symphonic evenings and summer premieres.",[6],0],["Jul","Burgas and the Sea song festival","Concert","Summer Theatre, Sea Garden","Beloved national pop song competition with live orchestra since 1973.",[7],0],["Jul","Burgas International Film Festival","Exhibition","Sea Casino & Open-Air Stage","Independent cinema from the Black Sea region with beachside screenings.",[7],0],["Jul–Sep","Sand Sculpture Festival","Exhibition","Park Ezero","Giant themed sculptures carved by international artists from hundreds of tonnes of sand.",[7,8,9],0],["Aug","SPICE Music Festival","Concert","Port of Burgas","Large two-day waterfront nostalgia and pop-dance music festival.",[8],0],["Aug","International Folklore Festival","Community","Summer Theatre & Sea Garden","Traditional dances, costumes and parades by ensembles from around the world.",[8],0],["Sep","Port Burgas Sailing Regatta","Sport","Burgas Bay","Youth and keelboat sailing races visible from the Sea Bridge.",[9],0],["Sep 15","First day of school","School","Schools citywide","Opening school ceremonies across all neighbourhoods of Burgas.",[9],15],["Oct","Burgas Literary Autumn","Exhibition","Sea Casino Cultural Centre","Book launches, poetry evenings and workshops with Bulgarian writers.",[10],0],["Nov","Burgas Marathon","Sport","Troykata Square & Sea Garden","Autumn city marathon, half marathon and 10 km along the seafront.",[11],0],["Dec 6","Nikulden – Burgas Day","Community","Troykata Sq. & St. Nicholas Church","Official city holiday with free fish soup (kurban), concerts and Christmas tree lighting.",[12],6],["Dec","Christmas Village in the centre","Community","Troykata Square","Holiday wooden huts, local crafts, children's workshops and festive stage.",[12],0]]},
+dobrich:{n:"Dobrich",bg:"Добрич",reg:"Dobrich Province · heart of Dobrudzha",pop:"≈80,000",p:"#2a7a34",fl:{h:[["#2e7d32",1],["#f2b705",3],["#2e7d32",1]],arms:{x:150,y:100,s:.95,q:["#2e7d32","#f2b705","#f2b705","#2e7d32"],fimb:1}},bar:["#2e7d32","#f2b705","#ffffff"],
+ fd:"Green, golden yellow and green stripes (1:3:1) with the coat of arms, outlined in white, in the centre. The colours are white, green and gold.",
+ lede:"The green capital of the Dobrudzha plain: big parks, low living costs and the Black Sea coast about 40 minutes away.",
+ rent:[["Studio",220,320],["One-bedroom flat",250,380],["Two-bedroom flat",320,480],["Three-bedroom flat",400,600]],
+ unis:["Dobrich College of Shumen University"],
+ malls:"Mall Dobrich and the central pedestrian zone.",
+ trans:"City buses; the centre is walkable. Regular buses to Varna and Balchik.",
+ E:[["Mar 3","Liberation Day ceremony","Community","Svoboda Square","Official wreath-laying, military honour guard and folklore concert.",[3],3],["Apr","Municipal School Sports Games","Sport","Dobrotitsa Stadium & Sports Hall","Citywide youth tournaments in athletics, volleyball, basketball and football.",[4],0],["Apr","Spring Crafts & Farmers' Fair","Community","Old Dobrich Ethnographic Complex","Local producers, traditional crafts, honey and Dobrudzha pastries.",[4],0],["May","Sarandev Youth Pop & Rock Festival","Concert","Youth Centre Dobrich","Long-running international music competition for young vocalists and bands.",[5],0],["May","Europe is Singing Youth Festival","Concert","Organ Hall & Central Stage","International choral and youth ensemble concerts across Dobrich.",[5],0],["May 24","Education & Culture Day procession","School","25 Septemvri Blvd & Svoboda Sq.","Celebration of Dobrich schools, teachers and literary heritage.",[5],24],["Jun","Days of Dobrich culture","Concert","City Park & Organ Hall","Concerts, theatre performances and open-air cultural evenings.",[6],0],["Jun","Dobrudzha Cycling Tour","Sport","City Park St. George","Amateur and club road cycling stages across the Dobrudzha plain.",[6],0],["Jul","Dobrudzha Sings and Dances festival","Concert","Open-air stage, City Park","Regional folklore celebration showcasing Dobrudzha music and dance.",[7],0],["Aug–Sep","Agriculture and Everything for It Fair","Exhibition","Sports Hall Dobrotitsa","Major national agricultural machinery, seeds and regional produce fair.",[8,9],0],["Sep","Dobrich City Run & Half Marathon","Sport","City Park St. George","Autumn running event with 5 km, 10 km and kids' races through the park.",[9],0],["Sep 15","First day of school","School","Schools citywide","First bell ceremonies across all schools in Dobrich.",[9],15],["Sep 25","Dobrich Day – city holiday","Community","Svoboda Square & City Park","City holiday marking the 1940 return of Southern Dobrudzha with concerts and fair.",[9],25],["Oct","Autumn Art Salon","Exhibition","Dobrich Art Gallery","Annual exhibition of Dobrudzha painters, sculptors and graphic artists.",[10],0],["Nov","Yordan Yovkov Literary Days","Exhibition","Yovkov Memorial House","Readings, student essays and exhibitions honouring Dobrudzha's classic author.",[11],0],["Dec","Christmas Bazaar at Svoboda Square","Community","Svoboda Square","Festive market, tree lighting, carol choirs and children's programme.",[12],0]]},
+ruse:{n:"Ruse",bg:"Русе",reg:"Ruse Province · on the Danube",pop:"≈120,000",p:"#1b5e9f",fl:{h:[["#ffffff",1]],arms:{x:150,y:100,s:1.05,q:["#1b5e9f","#1b5e9f","#5fa0d8","#5fa0d8"],wall:1,waves:1}},bar:["#ffffff","#1b5e9f","#ffffff"],
+ fd:"White flag with the municipal coat of arms in the centre: the Monument of Liberty, Danube waves and a fortress wall on top.",
+ lede:"\"Little Vienna\" on the Danube: elegant architecture, a riverside promenade and a bridge to Romania.",
+ rent:[["Studio",250,350],["One-bedroom flat",280,420],["Two-bedroom flat",350,520],["Three-bedroom flat",450,650]],
+ unis:["University of Ruse \"Angel Kanchev\""],
+ malls:"Mall Ruse, Aleksandrovska pedestrian street.",
+ trans:"Buses and trolleybuses; trains to Sofia and across the Danube to Bucharest.",
+ E:[["Feb 20","Liberation of Ruse commemoration","Community","Pantheon & Central Square","Historical ceremony honouring the liberation of Ruse in 1878.",[2],20],["Mar","March Music Days international festival","Concert","Dohodno Zdanie & Ruse Opera","Internationally acclaimed classical music festival founded in 1961.",[3],0],["Apr","Angel Kanchev University Open Days","School","University of Ruse campus","Laboratory visits, robotics demos and career guidance for high schoolers.",[4],0],["May 6","St. George's Day – Ruse City Holiday","Community","Svoboda Square & Danube Quay","Official city holiday with festive liturgy, concerts and evening fireworks.",[5],6],["May","Night of Museums in Ruse","Exhibition","Regional History Museum & Eco Museum","Evening exhibitions, tours and concerts in Ruse's Belle Époque buildings.",[5],0],["May","Ruse–Giurgiu Cross-Border Cycling Tour","Sport","Danube Quay & Friendship Bridge","Friendly cycling event connecting the twin cities across the Danube.",[5],0],["May 24","Education & Culture Day","School","Aleksandrovska St. & Svoboda Sq.","Parade of Ruse schools, choirs and university students.",[5],24],["Jun","Ruse Carnival","Community","Central Boulevard & Svoboda Sq.","Colourful summer street carnival with costumes, floats and live bands.",[6],0],["Jun 29","Danube Day celebrations & regatta","Sport","Danube Quay","Kayaking, rowing demos, river clean-up and riverside workshops.",[6],29],["Jul","Ruse Summer Visual Arts & Sand Festival","Exhibition","Youth Park & Danube Quay","Open-air art installations, sculpture displays and creative workshops.",[7],0],["Sep","Ruse Book Alley","Exhibition","Svoboda Square","Open-air literary fair with publishers, signings and discussions.",[9],0],["Sep 15","First day of school","School","Schools citywide","Opening ceremonies across all schools in Ruse.",[9],15],["Oct","Ruse Free Spirit Run","Sport","Danube Quay & City Centre","Cross-border and city road race along the Danube embankment.",[10],0],["Nov","Ruse Jazz & Blues Fest","Concert","Dohodno Zdanie","Two-night autumn festival featuring Bulgarian and European jazz artists.",[11],0],["Dec","Christmas Festival & Ice Rink","Community","Svoboda Square","Festive stalls, winter concerts and open-air ice skating.",[12],0]]},
+starazagora:{n:"Stara Zagora",bg:"Стара Загора",reg:"Stara Zagora Province · city of linden trees",pop:"≈120,000",p:"#1f7a46",fl:{h:[["#1f8a4c",1]],arms:{x:150,y:100,s:1,q:["#b3261e","#b3261e","#1f8a4c","#1f8a4c"],wall:1,lion:1}},bar:["#1f8a4c","#e3b33b","#b3261e"],
+ fd:"Green flag with a badge based on the coat of arms: a gold lioness and cub on red, a green base and a castle wall on top. Adopted in 1996.",
+ lede:"A green, tidy city of straight streets and linden trees, with Roman ruins in the centre and Trakia University.",
+ rent:[["Studio",250,350],["One-bedroom flat",280,420],["Two-bedroom flat",350,520],["Three-bedroom flat",450,650]],
+ unis:["Trakia University (medicine, veterinary medicine, agriculture, economics)"],
+ malls:"Mall Galleria Stara Zagora, Tsar Simeon Veliki Boulevard.",
+ trans:"Buses and trolleybuses; the city is flat and good for cycling.",
+ E:[["Mar–Apr","Stara Zagora Marathon","Sport","Central Square & City Boulevards","Annual road marathon, half marathon and 10 km run through the straight avenues.",[3,4],0],["May","Night of Museums & Antique Heritage","Exhibition","Regional History Museum & Neolithic Dwellings","Evening tours of the Roman Forum, Neolithic museum and art gallery.",[5],0],["May","Thracian University Student Fest","School","University Campus & City Park","Academic showcases, open lectures and evening student concerts.",[5],0],["May","School Athletics & Basketball Cup","Sport","Beroe Stadium & Municipal Hall","Spring inter-school championships across Stara Zagora.",[5],0],["May 24","Education & Culture Day","School","Tsar Simeon Veliki Blvd","Festive parade of students, educators and cultural institutions.",[5],24],["Jun","Rose Festival in nearby Kazanlak","Exhibition","Rose Valley (35 km north)","World-famous rose picking rituals, parades and craft markets in the valley.",[6],0],["Jun","Jazz Forum Stara Zagora","Concert","Antique Forum Augusta Traiana","Open-air international jazz festival staged among Roman ruins.",[6],0],["Jun","Linden Blossom Festival","Community","Fifth of October Park","City celebration of Stara Zagora's famous linden trees with workshops and music.",[6],0],["Jul–Aug","Opera evenings in the Roman forum","Concert","Antique Forum Augusta Traiana","Summer productions by Stara Zagora State Opera under the night sky.",[7,8],0],["Sep 15","First day of school","School","Schools citywide","Opening ceremonies at schools throughout Stara Zagora.",[9],15],["Oct 5","Stara Zagora Day – city holiday","Community","Central Square & Opera House","Official municipal holiday with ceremonies, exhibitions and festive concert.",[10],5],["Oct","Ayazmo Trail Run","Sport","Ayazmo Park","Forest trail running races through the hills and paths of Ayazmo Park.",[10],0],["Oct","Autumn Exhibition of Fine Arts","Exhibition","Stara Zagora Art Gallery","Curated annual showcase of regional and national visual artists.",[10],0],["Nov–Dec","Festival of Opera and Ballet Arts","Concert","Stara Zagora State Opera","Historic national festival premiering opera and ballet productions.",[11,12],0],["Dec","Christmas Bazaar at Central Park","Community","Fifth of October Park","Festive wooden market, mulled wine, carols and children's shows.",[12],0]]},
+tarnovo:{n:"Veliko Tarnovo",bg:"Велико Търново",reg:"Veliko Tarnovo Province · city of the tsars",pop:"≈70,000",p:"#5b2a86",fl:{h:[["#6b2e91",1]],arms:{x:150,y:100,s:1,q:["#b3261e","#e3b33b","#e3b33b","#b3261e"],lion:1}},bar:["#6b2e91","#e3b33b","#6b2e91"],
+ fd:"Purple-violet flag (3:5) with the city coat of arms in the centre.",
+ lede:"The medieval capital on the hills above the Yantra river, with the Tsarevets fortress and some of the best views in the country.",
+ rent:[["Studio",250,350],["One-bedroom flat",280,400],["Two-bedroom flat",350,500],["Three-bedroom flat",420,620]],
+ unis:["University of Veliko Tarnovo \"Sts Cyril and Methodius\"","Vasil Levski National Military University"],
+ malls:"Mall Veliko Tarnovo, the crafts street Samovodska charshia.",
+ trans:"City buses. The old town is steep, so comfortable shoes help.",
+ E:[["All year","Sound and Light show at Tsarevets","Exhibition","Tsarevets Fortress","Dramatic audio-visual spectacle illuminating the medieval fortress on holidays and weekends.",[],0],["Mar 22","Veliko Tarnovo Day – city holiday","Community","Tsarevets & Mother Bulgaria Sq.","Festive city day marking the 1230 Battle of Klokotnitsa with procession and Sound & Light.",[3],22],["Apr","Tarnovo Ultra Trail Marathon","Sport","Asenevtsi Monument & Arbanasi hills","Challenging mountain trail run and MTB races around the Yantra gorge.",[4],0],["Apr","Cultural Tourism International Fair","Exhibition","Rafael Mihaylov Exhibition Halls","Bulgaria's flagship fair for heritage, cultural and regional tourism.",[4],0],["Apr","Veliko Tarnovo University Open Days","School","Sveta Gora Campus","Department open houses, lectures and campus walks for prospective students.",[4],0],["May 24","Education & Culture Day procession","School","Vasil Levski St. & City Centre","Celebration of Bulgarian culture, schools and university life.",[5],24],["Jun–Sep","Crafts fair in Samovodska Charshia","Exhibition","Samovodska Charshia","Master woodcarvers, potters, weavers and copper workers demonstrating live.",[6,7,8,9],0],["Jul","International Folklore Festival","Concert","Marno Pole Park & Summer Theatre","One of Bulgaria's largest folklore gatherings with parades and nightly dances.",[7],0],["Jul","Dixie Jazz Fest","Concert","Asenevtsi Monument Stage","Open-air Dixieland and swing jazz nights overlooking the Yantra River.",[7],0],["Jul–Aug","Stage of the Ages Opera Festival","Concert","Tsarevets Fortress","Opera and ballet performed live inside the medieval royal fortress.",[7,8],0],["Sep","Yantra Cycling & Outdoor Fest","Sport","Yantra River Valley","Guided mountain biking, climbing demos and family rides.",[9],0],["Sep 15","First day of school","School","Schools citywide","Opening ceremonies across all schools in Veliko Tarnovo.",[9],15],["Sep 22","Independence Day celebrations","Community","Tsarevets & Holy Forty Martyrs Church","National holiday ceremonies where Bulgaria's 1908 independence was proclaimed.",[9],22],["Sep","Night of Samovodska Charshia","Community","Samovodska Charshia","Street music, lantern-lit artisan workshops and traditional food.",[9],0],["Dec","Christmas Market in Marno Pole Park","Community","Marno Pole Park","Holiday chalets, festive lights, crafts and children's stage.",[12],0]]},
+pleven:{n:"Pleven",bg:"Плевен",reg:"Pleven Province · city of parks",pop:"≈90,000",p:"#00805e",fl:{h:[["#ffffff",1],["#00966e",1],["#d62612",1]],arms:null},bar:["#ffffff","#00966e","#d62612"],
+ fd:"No written description of Pleven's flag could be found, so the national tricolour is shown in its place. Send the official design and it can be added.",
+ lede:"A city of parks and history in northern Bulgaria, known for the Panorama of the 1877 siege and the Kaylaka park.",
+ rent:[["Studio",230,330],["One-bedroom flat",260,380],["Two-bedroom flat",320,480],["Three-bedroom flat",400,600]],
+ unis:["Medical University – Pleven"],
+ malls:"Central Mall Pleven, the pedestrian zone around Vazrazhdane Square.",
+ trans:"Buses and trolleybuses; the centre and Kaylaka park are walkable.",
+ E:[["Feb","International Beekeeping & Honey Fair","Exhibition","Mania Tower & Central Square","One of Southeast Europe's largest beekeeping expos and regional honey markets.",[2],0],["Mar 3","Liberation Day ceremony","Community","Vazrazhdane Square & Mausoleum","National holiday memorial service and festive programme.",[3],3],["Apr","Medical University Open Days","School","Medical University – Pleven","Guided visits to simulation centres, labs and student orientation talks.",[4],0],["Apr","Municipal Youth Athletics & Football Cup","Sport","Pleven Stadium & Sports Complex","Spring school and club sports competitions for local youth.",[4],0],["May","Pleven Friendship Marathon","Sport","Vazrazhdane Square & Kaylaka Park","Charity and city marathon (42 km, 21 km, relay and 3 km fun run) through the park.",[5],0],["May 15","Pleven Day – city holiday","Community","Vazrazhdane Square","City holiday with parades, open-air concerts, crafts and evening fireworks.",[5],15],["May","Night of Museums at Pleven Panorama","Exhibition","Pleven Panorama & Art Gallery","Free evening tours, classical chamber recitals and special exhibits.",[5],0],["May 24","Education & Culture Day","School","Vazrazhdane Square","Procession of Pleven schools, choirs and educational institutions.",[5],24],["Jun–Aug","Concerts in Kaylaka park","Concert","Kaylaka Park open-air stage","Summer evenings with symphony, folklore and pop concerts in the canyon park.",[6,7,8],0],["Sep","Kaylaka Trail Run & Cycling Cup","Sport","Kaylaka Park","Scenic trail races and cross-country cycling around the limestone cliffs.",[9],0],["Sep 15","First day of school","School","Schools citywide","Opening bells and celebrations at schools across Pleven.",[9],15],["Oct","Pleven Music Days & Symphony Opening","Concert","Katya Popova Hall","Autumn classical concerts by the Pleven Philharmonic and guest soloists.",[10],0],["Oct","Autumn Salon of Pleven Artists","Exhibition","Ilia Beshkov Art Gallery","Annual exhibition of contemporary painting, sculpture and photography.",[10],0],["Nov","International Guitar Festival Pleven","Concert","Dramatic Theatre & Katya Popova Hall","Concerts, masterclasses and competitions for classical and acoustic guitarists.",[11],0],["Dec 10","Liberation of Pleven commemoration","Community","Vazrazhdane Sq. & Skobelev Park","Historic commemoration of 10 December 1877 with wreaths and evening ceremony.",[12],10],["Dec","Christmas Market at Vazrazhdane Square","Community","Vazrazhdane Square","Festive chalets, holiday lights, carols and New Year countdown.",[12],0]]}
+};
+const KEYS=Object.keys(C);
+/* Landmarks: [name, lat, lng, type, description]. Positions approximate. */
+const LM={
+sofia:[["Alexander Nevsky Cathedral",42.6959,23.3328,"Landmark","Neo-Byzantine cathedral with gold domes, one of the largest Orthodox cathedrals in the Balkans."],["St Sofia Church",42.6966,23.3315,"Landmark","6th-century basilica that gave the city its name."],["Rotunda of St George",42.6970,23.3225,"Landmark","4th-century Roman brick rotunda, the oldest building in Sofia."],["Serdica archaeological complex",42.6975,23.3222,"Landmark","Excavated streets of Roman Serdica beside the Serdika metro station."],["Banya Bashi Mosque",42.6996,23.3216,"Landmark","16th-century mosque built over the city's mineral springs."],["Central Mineral Baths",42.7003,23.3233,"Landmark","Former public baths, now the Museum of Sofia's History."],["Sveta Nedelya Cathedral",42.6967,23.3207,"Landmark","Orthodox cathedral on the square of the same name."],["Ivan Vazov National Theatre",42.6942,23.3262,"Landmark","Bulgaria's national theatre, facing the City Garden."],["National Palace of Culture (NDK)",42.6847,23.3190,"Landmark","Congress and concert centre at the end of Vitosha Boulevard."],["Vitosha Boulevard",42.6905,23.3195,"Shopping","Pedestrian main street lined with shops and cafés."],["Borisova Gradina",42.6847,23.3389,"Park","The city's oldest and largest central park."],["Sofia University",42.6937,23.3349,"Education","Bulgaria's oldest university, founded in 1888."],["Boyana Church",42.6447,23.2664,"Landmark","UNESCO-listed medieval church with 13th-century frescoes."],["Vitosha Nature Park",42.5636,23.2784,"Park","Mountain park on the city's edge, with Cherni Vrah at 2,290 m."]],
+plovdiv:[["Ancient Theatre",42.1469,24.7511,"Landmark","Roman theatre from the 1st century AD, used for summer concerts and opera."],["Old Town",42.1489,24.7523,"Landmark","Cobbled streets and colourful Revival-era houses."],["Roman Stadium",42.1475,24.7485,"Landmark","Part of a 2nd-century stadium under Dzhumaya Square."],["Dzhumaya Mosque",42.1477,24.7488,"Landmark","One of the oldest Ottoman buildings in the Balkans."],["Nebet Tepe",42.1515,24.7535,"Landmark","Hill with the remains of the earliest Thracian settlement."],["Balabanov House",42.1495,24.7530,"Landmark","Restored Revival-era merchant house, now an art space."],["Kapana district",42.1460,24.7480,"Food","Creative quarter full of small bars, cafés and galleries."],["Main Street",42.1440,24.7485,"Shopping","One of the longest pedestrian streets in Europe."],["Sahat Tepe clock tower",42.1440,24.7470,"Landmark","16th-century clock tower on one of the city's hills."],["Singing Fountains",42.1405,24.7465,"Park","Musical fountains in the Tsar Simeon Garden."],["Bunardzhik hill",42.1555,24.7395,"Park","Hill with the best panorama over the city."],["Rowing Canal",42.1580,24.7180,"Park","Rowing canal and park on the Maritsa river."],["Plovdiv University",42.1395,24.7545,"Education","The city's main university."]],
+varna:[["Cathedral of the Assumption",43.2048,27.9104,"Landmark","The city's symbol, at the start of the main pedestrian street."],["Roman Thermae",43.2005,27.9145,"Landmark","Ruins of the largest Roman baths in Bulgaria."],["Archaeological Museum",43.2066,27.9175,"Landmark","Home of the Varna gold treasure, the oldest worked gold in the world."],["Sea Garden",43.2050,27.9230,"Park","Long seaside park with the observatory and beach access."],["Varna Dolphinarium",43.2128,27.9395,"Park","Dolphinarium inside the Sea Garden."],["Central beach",43.2030,27.9240,"Park","City beach right below the Sea Garden."],["Naval Museum",43.1990,27.9200,"Landmark","Museum of the Bulgarian Navy with the torpedo boat Drazki."],["Asparuhov Bridge",43.1875,27.8990,"Landmark","Bridge over the canal between Varna Lake and the sea."],["Aladzha Monastery",43.2780,28.0110,"Landmark","Medieval cave monastery carved into the cliffs."],["Pobiti Kamani (Stone Forest)",43.2260,27.7090,"Park","Natural stone columns in the sand west of the city."],["Technical University",43.2236,27.9361,"Education","One of the city's main universities."]],
+burgas:[["Sea Garden",42.4935,27.4825,"Park","Seaside park with sculptures and the summer theatre."],["Burgas Pier",42.4930,27.4870,"Landmark","The bridge into the sea, the classic city photo."],["Cathedral of Sts Cyril and Methodius",42.4955,27.4730,"Landmark","The main church in the centre."],["Troikata Square",42.4960,27.4710,"Landmark","Central square with the musical fountain."],["Aleksandrovska Street",42.4975,27.4715,"Shopping","Main pedestrian street with shops and cafés."],["Archaeological Museum",42.4950,27.4725,"Landmark","Finds from ancient Thracian and Greek towns on the coast."],["Summer Theatre",42.5010,27.4850,"Landmark","Open-air stage in the Sea Garden."],["St Anastasia Island",42.4680,27.5500,"Landmark","The only inhabited island on the Bulgarian coast, with a monastery."],["Poda nature reserve",42.4470,27.4680,"Park","Bird-watching reserve on the lakes south of the city."],["Atanasovsko Lake",42.5300,27.4700,"Park","Salt lake with pink water and healing mud."],["Asen Zlatarov University",42.5060,27.4580,"Education","The city's main university."]],
+dobrich:[["Old Dobrich ethnographic complex",43.5705,27.8290,"Landmark","Open-air museum of old crafts and workshops."],["Freedom Square",43.5685,27.8275,"Landmark","Central square in front of the municipality."],["St George Church",43.5700,27.8265,"Landmark","Revival-era church in the centre."],["Yordan Yovkov House-Museum",43.5715,27.8230,"Landmark","Home of the writer who described Dobrudzha life."],["Art Gallery",43.5690,27.8270,"Landmark","Bulgarian art collection in the centre."],["Regional History Museum",43.5675,27.8280,"Landmark","History of Dobrich and the Dobrudzha region."],["City Park \"St. Georgi\"",43.5640,27.8385,"Park","Large park with a lake."],["Dobrich Zoo",43.5625,27.8410,"Park","Small zoo inside the city park."]],
+ruse:[["Monument of Liberty",43.8484,25.9544,"Landmark","The symbol of the city on Liberty Square."],["Profit House (Dohodno zdanie)",43.8495,25.9535,"Landmark","Grand building, home of the city theatre."],["Regional History Museum",43.8500,25.9520,"Landmark","Museum in the former Battenberg Palace."],["Sexaginta Prista",43.8555,25.9530,"Landmark","Remains of a Roman fortress on the Danube."],["Pantheon of the National Revival",43.8470,25.9650,"Landmark","Memorial to the heroes of the Bulgarian Revival."],["Danube embankment",43.8530,25.9500,"Park","Riverside walk with views to Romania."],["Danube Bridge",43.8960,25.9810,"Landmark","Road and rail bridge to Giurgiu, Romania."],["Basarbovo rock monastery",43.7710,25.9600,"Landmark","Monastery carved into the cliffs of the Rusenski Lom valley."],["Ivanovo rock churches",43.6950,25.9650,"Landmark","UNESCO-listed medieval rock-cut churches with frescoes."],["University of Ruse",43.8560,25.9720,"Education","Large technical university."]],
+starazagora:[["Augusta Trayana Forum",42.4265,25.6290,"Landmark","Remains of the Roman forum and amphitheatre in the centre."],["Eski Mosque",42.4250,25.6280,"Landmark","15th-century mosque, now a museum over a Neolithic site."],["Neolithic Dwellings Museum",42.4320,25.6360,"Landmark","Two of the best-preserved Neolithic homes in Europe."],["Stara Zagora Opera",42.4260,25.6260,"Landmark","One of the oldest opera houses in Bulgaria."],["Regional History Museum",42.4230,25.6255,"Landmark","Museum built over Roman streets."],["Defenders of Stara Zagora Memorial",42.4370,25.6300,"Landmark","Memorial to the 1877 battle for the city."],["Ayazmoto Park",42.4400,25.6150,"Park","Large forest park on the hill above the city."],["Trakia University",42.4110,25.6650,"Education","The city's university campus."]],
+tarnovo:[["Tsarevets Fortress",43.0835,25.6520,"Landmark","Medieval royal fortress with the Sound and Light show."],["Trapezitsa Fortress",43.0880,25.6510,"Landmark","Second fortress hill of the medieval capital."],["Church of the Forty Martyrs",43.0870,25.6560,"Landmark","13th-century church with the Asen column."],["Samovodska charshia",43.0840,25.6460,"Shopping","Craft street with workshops and souvenir shops."],["Gurko Street",43.0800,25.6440,"Landmark","Old houses hanging over the Yantra river."],["Asen Dynasty Monument",43.0790,25.6380,"Landmark","Monument to the medieval tsars beside the river."],["Boris Denev Art Gallery",43.0780,25.6370,"Landmark","Art gallery on the river bend below the monument."],["Arbanasi",43.1000,25.6680,"Landmark","Village of fortified 17th-century houses above the city."],["Transfiguration Monastery",43.1080,25.6490,"Landmark","Monastery in the Yantra gorge north of the city."],["University of Veliko Tarnovo",43.0815,25.6370,"Education","Main university building with river views."]],
+pleven:[["Pleven Panorama",43.4025,24.6200,"Landmark","Large panorama painting of the 1877 Siege of Pleven."],["Skobelev Park",43.4030,24.6210,"Park","Park-museum around the Panorama."],["St George Mausoleum",43.4170,24.6080,"Landmark","Chapel-mausoleum on the central square."],["Svetlin Rusev Donative Exhibition",43.4165,24.6100,"Landmark","Art collection in the former public baths."],["St Nicholas Church",43.4180,24.6125,"Landmark","Church half below ground level."],["Regional History Museum",43.4100,24.6150,"Landmark","One of the largest regional museums in Bulgaria."],["Kaylaka Park",43.3880,24.6100,"Park","Big natural park in a limestone gorge."],["Medical University",43.4190,24.6150,"Education","Medical university with English-language programmes."]]
+};
+for(const k in LM)C[k].L=LM[k];
+const LM_OH={"Alexander Nevsky Cathedral":"Mo-Su 07:00-19:00","St Sofia Church":"Mo-Su 07:30-18:30","Rotunda of St George":"Mo-Su 08:00-19:30","Serdica archaeological complex":"Mo-Su 07:00-22:00","Banya Bashi Mosque":"Mo-Su 08:00-19:00","Central Mineral Baths":"Tu-Su 10:00-18:00; Mo off","Sveta Nedelya Cathedral":"Mo-Su 07:00-19:00","Ivan Vazov National Theatre":"Mo-Su 09:30-19:30","National Palace of Culture (NDK)":"Mo-Su 09:00-21:00","Vitosha Boulevard":"24/7","Borisova Gradina":"24/7","Sofia University":"Mo-Fr 07:30-20:30; Sa 08:00-15:00; Su off","Boyana Church":"Mo-Su 09:30-17:30","Vitosha Nature Park":"24/7","Ancient Theatre":"Mo-Su 09:00-18:00","Old Town":"24/7","Roman Stadium":"24/7","Dzhumaya Mosque":"Mo-Su 08:00-19:00","Nebet Tepe":"24/7","Balabanov House":"Mo-Su 09:00-17:30","Kapana district":"24/7","Main Street":"24/7","Sahat Tepe clock tower":"24/7","Singing Fountains":"24/7","Bunardzhik hill":"24/7","Rowing Canal":"24/7","Plovdiv University":"Mo-Fr 07:30-20:00; Sa 08:00-14:00; Su off","Cathedral of the Assumption":"Mo-Su 07:00-19:00","Roman Thermae":"Tu-Su 10:00-17:00; Mo off","Archaeological Museum":"Tu-Sa 10:00-17:00; Su-Mo off","Sea Garden":"24/7","Varna Dolphinarium":"Tu-Su 10:30-16:30; Mo off","Central beach":"24/7","Naval Museum":"We-Su 10:00-18:00; Mo-Tu off","Asparuhov Bridge":"24/7","Aladzha Monastery":"Mo-Su 09:00-17:00","Pobiti Kamani (Stone Forest)":"Tu-Su 10:00-17:30; Mo off","Technical University":"Mo-Fr 07:30-20:00; Sa 08:00-14:00; Su off","Burgas Pier":"24/7","Cathedral of Sts Cyril and Methodius":"Mo-Su 07:30-18:30","Troikata Square":"24/7","Aleksandrovska Street":"24/7","Summer Theatre":"Mo-Su 09:00-22:00","St Anastasia Island":"Mo-Su 09:00-18:00","Poda nature reserve":"Mo-Su 09:00-17:00","Atanasovsko Lake":"24/7","Asen Zlatarov University":"Mo-Fr 07:30-19:30; Sa 08:00-14:00; Su off","Old Dobrich ethnographic complex":"Tu-Sa 09:00-17:30; Su-Mo off","Freedom Square":"24/7","St George Church":"Mo-Su 07:30-18:00","Yordan Yovkov House-Museum":"Mo-Fr 09:00-17:00; Sa 09:00-16:00; Su off","Art Gallery":"Tu-Sa 09:00-17:00; Su-Mo off","Regional History Museum":"Tu-Sa 09:00-17:30; Su-Mo off","City Park \"St. Georgi\"":"24/7","Dobrich Zoo":"Tu-Su 09:00-17:30; Mo off","Monument of Liberty":"24/7","Profit House (Dohodno zdanie)":"Mo-Fr 09:00-18:00; Sa 10:00-18:00; Su off","Sexaginta Prista":"Tu-Su 09:00-17:30; Mo off","Pantheon of the National Revival":"Tu-Su 09:00-17:30; Mo off","Danube embankment":"24/7","Danube Bridge":"24/7","Basarbovo rock monastery":"Mo-Su 08:00-18:00","Ivanovo rock churches":"Mo-Su 09:00-18:00","University of Ruse":"Mo-Fr 07:30-20:00; Sa 08:00-14:00; Su off","Augusta Trayana Forum":"Tu-Su 09:30-18:00; Mo off","Eski Mosque":"Tu-Su 10:00-18:00; Mo off","Neolithic Dwellings Museum":"Tu-Su 09:30-18:00; Mo off","Stara Zagora Opera":"Mo-Fr 10:00-19:00; Sa 10:00-18:00; Su off","Defenders of Stara Zagora Memorial":"24/7","Ayazmoto Park":"24/7","Trakia University":"Mo-Fr 07:30-19:30; Sa 08:00-14:00; Su off","Tsarevets Fortress":"Mo-Su 08:00-19:00","Trapezitsa Fortress":"Tu-Su 09:00-18:00; Mo off","Church of the Forty Martyrs":"Mo-Su 09:00-18:00","Samovodska charshia":"Mo-Su 09:30-18:30","Gurko Street":"24/7","Asen Dynasty Monument":"24/7","Boris Denev Art Gallery":"Tu-Su 09:30-17:30; Mo off","Arbanasi":"24/7","Transfiguration Monastery":"Mo-Su 08:00-18:00","University of Veliko Tarnovo":"Mo-Fr 07:30-20:00; Sa 08:00-14:00; Su off","Pleven Panorama":"Mo-Su 09:00-17:00","Skobelev Park":"24/7","St George Mausoleum":"Mo-Su 09:00-17:00","Svetlin Rusev Donative Exhibition":"Tu-Sa 09:30-17:30; Su-Mo off","St Nicholas Church":"Mo-Su 07:30-18:00","Kaylaka Park":"24/7","Medical University":"Mo-Fr 07:30-19:30; Sa 08:00-13:00; Su off"};
+const EDU={"sofia":[["Sofia University \"St. Kliment Ohridski\"","СУ „Св. Климент Охридски“","University","Bulgaria's oldest university (1888) with 16 faculties across humanities, sciences, law, IT and medicine.","15 Tsar Osvoboditel Blvd, Centre",42.6937,23.3349,"Mo-Fr 07:30-20:30; Sa 08:00-15:00; Su off"],["Technical University of Sofia","ТУ – София","University","Leading engineering university covering computer science, automation, telecoms, mechanics and energy.","8 Kliment Ohridski Blvd, Studentski Grad",42.6572,23.355,"Mo-Fr 07:30-20:00; Sa 08:00-14:00; Su off"],["University of National and World Economy (UNWE)","УНСС","University","Largest economics and business university in Southeast Europe: finance, law, management and international relations.","Studentski Grad",42.6512,23.3474,"Mo-Fr 07:30-20:00; Sa 08:00-14:00; Su off"],["Medical University – Sofia","МУ – София","University","Medicine, dentistry, pharmacy and public health with English and Bulgarian programmes.","15 Akad. Ivan Geshov Blvd, Medical Academy",42.6844,23.3065,"Mo-Fr 07:30-19:30; Sa 08:00-13:00; Su off"],["New Bulgarian University (NBU)","НБУ","University","Private liberal-arts university known for arts, design, IT, psychology, law and political science.","21 Montevideo St, Ovcha Kupel",42.6773,23.2528,"Mo-Fr 08:00-20:30; Sa 08:30-16:00; Su off"],["University of Architecture, Civil Engineering and Geodesy (UACEG)","УАСГ","University","Architecture, structural engineering, urban planning, geodesy and hydrotechnics.","1 Hristo Smirnenski Blvd, Lozenets",42.6836,23.3315,"Mo-Fr 07:30-19:30; Sa 08:00-14:00; Su off"],["University of Forestry","ЛТУ","University","Forestry, veterinary medicine, landscape architecture, ecology and agronomy.","10 Kliment Ohridski Blvd, Darvenitsa",42.654,23.3596,"Mo-Fr 07:30-19:00; Sa 08:00-13:00; Su off"],["University of Chemical Technology and Metallurgy (UCTM)","ХТМУ","University","Chemical engineering, biotechnology, materials science and metallurgy.","8 Kliment Ohridski Blvd, Darvenitsa",42.6531,23.3574,"Mo-Fr 07:30-19:00; Sa 08:00-13:00; Su off"],["National Academy of Art","НХА","University","Fine arts, painting, sculpture, graphic design, fashion and restoration since 1896.","1 Shipka St, Centre",42.6946,23.3342,"Mo-Fr 08:00-19:30; Sa 09:00-15:00; Su off"],["NATFA \"Krastyo Sarafov\"","НАТФИЗ","University","National Academy for Theatre and Film Arts: acting, directing, cinema and animation.","108A Georgi S. Rakovski St, Centre",42.6922,23.3266,"Mo-Fr 08:00-20:00; Sa 09:00-16:00; Su off"],["National Academy of Music \"Prof. Pancho Vladigerov\"","НМА","University","Classical, pop, jazz performance, composition, conducting and music pedagogy.","94 Evlogi & Hristo Georgievi Blvd, Oborishte",42.6951,23.3446,"Mo-Fr 08:00-20:00; Sa 09:00-16:00; Su off"],["National Sports Academy \"Vasil Levski\"","НСА","University","Sports coaching, physical education, physiotherapy and sports management.","21 Akad. Stefan Mladenov St, Studentski Grad",42.6487,23.3489,"Mo-Fr 07:30-19:30; Sa 08:00-14:00; Su off"],["Sofia High School of Mathematics (SMG)","СМГ „Паисий Хилендарски“","High School","Top mathematics and informatics high school with Olympiad preparation and German/English.","61 Iskar St, Centre",42.701,23.3324,"Mo-Fr 07:30-19:00; Sa-Su off"],["National High School of Natural Sciences and Mathematics (NPMG)","НПМГ „Акад. Любомир Чакалов“","High School","Mathematics, physics, chemistry, biology, geography and informatics profiles.","52 Bigla St, Lozenets",42.6716,23.3292,"Mo-Fr 07:30-19:00; Sa-Su off"],["91st German Language High School \"Prof. K. Galabov\"","91 НЕГ","High School","Intensive German language high school offering the Deutsches Sprachdiplom (DSD).","19 Pozitano St, Centre",42.6967,23.3144,"Mo-Fr 07:30-19:00; Sa-Su off"],["First English Language School (1 AES)","1 АЕГ","High School","Prestigious English language gymnasium with second foreign language options (German, French, Spanish).","114 Knyaz Al. Dondukov Blvd, Oborishte",42.6987,23.3414,"Mo-Fr 07:30-19:00; Sa-Su off"],["9th French Language School \"Alphonse de Lamartine\"","9 ФЕГ","High School","Intensive French language high school with bilingual sciences and DELF/DALF tracks.","35 Patriarh Evtimiy Blvd, Centre",42.6889,23.3204,"Mo-Fr 07:30-19:00; Sa-Su off"],["164th Spanish Language School \"Miguel de Cervantes\"","164 ГПИЕ","High School","Intensive Spanish language gymnasium with humanities and natural-science profiles.","18 Sultan Tepe St, Oborishte",42.6946,23.349,"Mo-Fr 07:30-19:00; Sa-Su off"],["Technological School Electronic Systems (TUES at TU-Sofia)","ТУЕС","Vocational","Elite IT, software engineering, networking and embedded systems high school affiliated with TU-Sofia.","Mladost 1, beside The Mall",42.6606,23.3778,"Mo-Fr 07:30-19:00; Sa-Su off"],["National Trade and Banking High School (NTBG)","НТБГ","Vocational","Banking, accounting, e-commerce, business administration and economic informatics.","111 Vitosha Blvd, Ivan Vazov",42.678,23.314,"Mo-Fr 07:30-19:00; Sa-Su off"],["National Financial and Business High School (NFSG)","НФСГ","Vocational","Finance, customs & tax administration, entrepreneurship and economics.","39 Rozova Dolina St, Lozenets",42.6739,23.3247,"Mo-Fr 07:30-19:00; Sa-Su off"],["18th Secondary School \"William Gladstone\"","18 СУ","Primary & Secondary","Grades 1–12 known for Asian and European languages (Japanese, Chinese, Korean, Arabic, French, German).","68 Pirotska St, Zona B-5",42.7009,23.3106,"Mo-Fr 07:30-19:00; Sa-Su off"],["73rd Secondary School \"Vladislav Gramatik\"","73 СУ","Primary & Secondary","Grades 1–12 with strong German and Russian language programmes in Gotse Delchev.","17 Gotse Delchev St, Gotse Delchev",42.666,23.2974,"Mo-Fr 07:30-19:00; Sa-Su off"],["7th Secondary School \"Sveti Sedmochislenitsi\"","7 СУ","Primary & Secondary","Central comprehensive school (grades 1–12) with foreign-language and IT classes.","27 Tsar Shishman St, Centre",42.6904,23.3292,"Mo-Fr 07:30-19:00; Sa-Su off"]],"plovdiv":[["Plovdiv University \"Paisii Hilendarski\"","ПУ „Паисий Хилендарски“","University","Major multidisciplinary university: mathematics & informatics, law, philology, biology, chemistry and economics.","24 Tsar Asen St, Centre",42.1395,24.7545,"Mo-Fr 07:30-20:00; Sa 08:00-14:00; Su off"],["Medical University – Plovdiv","МУ – Пловдив","University","Medicine, dental medicine, pharmacy and public health with large international student community.","15A Vasil Aprilov Blvd, Centre",42.1422,24.7368,"Mo-Fr 07:30-19:30; Sa 08:00-13:00; Su off"],["Agricultural University – Plovdiv","АУ – Пловдив","University","Agronomy, viticulture, plant protection, agroecology and agricultural economics.","12 Mendeleev Blvd, Kamenitsa",42.1365,24.7662,"Mo-Fr 07:30-19:00; Sa 08:00-13:00; Su off"],["University of Food Technologies (UFT)","УХТ – Пловдив","University","Food science, biotechnology, wine & brewing technology, catering and tourism.","26 Maritsa Blvd, Centre",42.1526,24.7366,"Mo-Fr 07:30-19:00; Sa 08:00-13:00; Su off"],["Academy of Music, Dance and Fine Arts (AMTII)","АМТИИ","University","Music, Bulgarian folklore choreography, fine arts, graphic design and photography.","2 Todor Samodumov St, Old Town",42.1481,24.7504,"Mo-Fr 08:00-19:30; Sa 09:00-15:00; Su off"],["Technical University of Sofia – Plovdiv Branch","ТУ – филиал Пловдив","University","Computer systems, electronics, automation, industrial engineering and aeronautics.","25 Tsanko Dyustabanov St, Centre",42.1369,24.7574,"Mo-Fr 07:30-19:30; Sa 08:00-13:00; Su off"],["Higher School of Security and Economics (VUSI)","ВУСИ","University","Private university focused on national security, criminology, management and finance.","13 Kuklensko Shose Blvd, Yuzhen",42.118,24.754,"Mo-Fr 08:00-18:30; Sa 09:00-14:00; Su off"],["High School of Mathematics \"Acad. Kiril Popov\" (MG)","МГ „Акад. Кирил Попов“","High School","Renowned mathematics, programming and computer graphics high school (grades 5–12).","11 Chempion St, Smirnenski",42.1419,24.7185,"Mo-Fr 07:30-19:00; Sa-Su off"],["Language High School \"Plovdiv\" (English School)","ЕГ „Пловдив“","High School","Intensive English and German language gymnasium with strong university placement.","123 Bulgaria Blvd, Karshiyaka",42.1628,24.7385,"Mo-Fr 07:30-19:00; Sa-Su off"],["Language High School \"Ivan Vazov\"","ЕГ „Иван Вазов“","High School","Foreign languages gymnasium: Italian, Spanish, French, Russian, German and English.","121 Bulgaria Blvd, Karshiyaka",42.1622,24.7396,"Mo-Fr 07:30-19:00; Sa-Su off"],["Humanitarian High School \"St. St. Cyril and Methodius\"","ХГ „Св. св. Кирил и Методий“","High School","Historic Bulgarian high school (founded 1850) specializing in humanities, history and languages.","15 Han Kubrat St, Centre",42.1476,24.7459,"Mo-Fr 07:30-19:00; Sa-Su off"],["French Language High School \"Antoine de Saint-Exupéry\"","ФЕГ „Антоан дьо Сент-Екзюпери“","High School","Intensive French and English language high school in Karshiyaka.","131 Bulgaria Blvd, Karshiyaka",42.1636,24.7362,"Mo-Fr 07:30-19:00; Sa-Su off"],["National Art High School \"Tsanko Lavrenov\"","НХГ „Цанко Лавренов“","High School","Painting, sculpture, graphic arts, icon painting, fresco and advertising graphics.","113A Shesti Septemvri Blvd, Centre",42.1508,24.7418,"Mo-Fr 07:30-18:30; Sa-Su off"],["National Trade High School (NTG)","НТГ – Пловдив","Vocational","Economics, banking, accounting, e-commerce and business administration with foreign languages.","70 Ruski Blvd, Centre",42.1426,24.7417,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Electrical Engineering and Electronics (PGEE)","ПГЕЕ – Пловдив","Vocational","System programming, computer networks, industrial electronics and renewable energy.","26 Peshtersko Shose St, Zapaden",42.1424,24.7254,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Architecture and Construction (PGASG)","ПГАСГ „Арх. Камен Петков“","Vocational","Architecture, civil construction, interior design, geodesy and park landscaping.","156 Peshtersko Shose St, Smirnenski",42.1407,24.7128,"Mo-Fr 07:30-19:00; Sa-Su off"],["SU \"St. Patriarch Evtimiy\"","СУ „Св. Патриарх Евтимий“","Primary & Secondary","Large central comprehensive school (grades 1–12) with language, math and software classes.","12 Ivan Vazov St, Centre",42.141,24.7495,"Mo-Fr 07:30-19:00; Sa-Su off"],["SU \"St. Kliment Ohridski\"","СУ „Св. Климент Охридски“","Primary & Secondary","Comprehensive school (grades 1–12) known for languages, arts and music profiles.","28A Mihalaki Georgiev St, Zapaden",42.1471,24.7318,"Mo-Fr 07:30-19:00; Sa-Su off"],["OU \"Knyaz Aleksandar I\"","ОУ „Княз Александър I“","Primary & Secondary","Historic primary school (grades 1–7) in the heart of Plovdiv.","15 Han Kubrat St, Centre",42.1474,24.7455,"Mo-Fr 07:30-18:30; Sa-Su off"]],"varna":[["Medical University \"Prof. Dr. Paraskev Stoyanov\" – Varna","МУ – Варна","University","Medicine, dental medicine, pharmacy and healthcare with modern simulation centres and English tracks.","55 Marin Drinov St, Centre",43.2102,27.9195,"Mo-Fr 07:30-19:30; Sa 08:00-13:00; Su off"],["Technical University of Varna","ТУ – Варна","University","Shipbuilding, software & internet technologies, AI, electrical engineering and ecology.","1 Studentska St, Levski",43.2236,27.9361,"Mo-Fr 07:30-20:00; Sa 08:00-14:00; Su off"],["University of Economics – Varna","ИУ – Варна","University","Bulgaria's oldest economics university (1920): finance, marketing, IT, tourism and accounting.","77 Knyaz Boris I Blvd, Centre",43.209,27.9235,"Mo-Fr 07:30-20:00; Sa 08:00-14:00; Su off"],["Nikola Vaptsarov Naval Academy","ВВМУ „Н. Й. Вапцаров“","University","Maritime navigation, marine engineering, cybersecurity, logistics and naval officer training.","73 Vasil Drumev St, Briz",43.2138,27.9355,"Mo-Fr 07:30-19:00; Sa 08:00-13:00; Su off"],["Varna Free University \"Chernorizets Hrabar\"","ВСУ „Черноризец Храбър“","University","Private university offering architecture, law, computer science, psychology and fashion design.","Chayka Resort, Golden Sands road",43.2557,28.0218,"Mo-Fr 08:00-19:30; Sa 08:30-15:00; Su off"],["Varna University of Management (VUM)","ВУМ – Варна","University","International business, hospitality, culinary arts and software engineering taught in English.","13A Oborishte St, Centre",43.2082,27.9098,"Mo-Fr 08:30-18:30; Sa 09:00-14:00; Su off"],["High School of Mathematics \"Dr. Petar Beron\" (MG)","МГ „Д-р Петър Берон“","High School","Premier mathematics, informatics and natural sciences high school (grades 5–12).","Chayka district, next to Sea Garden",43.2165,27.9367,"Mo-Fr 07:30-19:00; Sa-Su off"],["First Language School (1 EG)","Първа ЕГ – Варна","High School","Intensive English and German language gymnasium with strong STEM and humanities profiles.","Podvis St, Levski",43.2215,27.9295,"Mo-Fr 07:30-19:00; Sa-Su off"],["IV Language School \"Frédéric Joliot-Curie\"","IV ЕГ „Фр. Жолио-Кюри“","High School","Intensive French and Spanish language high school located in Briz.","Briz district",43.2194,27.9512,"Mo-Fr 07:30-19:00; Sa-Su off"],["V Language School \"Yoan Ekzarh\"","V ЕГ „Йоан Екзарх“","High School","German, English and French language gymnasium in Chayka.","Chayka district",43.2155,27.9388,"Mo-Fr 07:30-19:00; Sa-Su off"],["National School of Arts \"Dobri Hristov\"","НУИ „Добри Христов“","High School","Music, classical ballet, Bulgarian folk dance and fine arts (grades 1–12).","1 Stefan Karadzha St, Centre",43.2036,27.9163,"Mo-Fr 07:30-19:00; Sa-Su off"],["Humanitarian High School \"Konstantin Preslavski\"","НГХНИ","High School","Humanities, history, journalism, literature and arts (grades 5–12).","40 General Kolev St, Centre",43.2108,27.9169,"Mo-Fr 07:30-19:00; Sa-Su off"],["Varna Trade High School \"G. S. Rakovski\"","ВТГ „Г. С. Раковски“","Vocational","Banking, accounting, e-commerce, customs and business administration.","30 Slivnitsa Blvd, Centre",43.2089,27.919,"Mo-Fr 07:30-19:00; Sa-Su off"],["PGKMKS \"Acad. Blagovest Sendov\"","ПГКМКС – Варна","Vocational","Specialized vocational high school for computer modeling, programming and computer systems.","1 Studentska St, Levski",43.2242,27.9345,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Tourism \"Prof. Dr. Asen Zlatarov\"","ПГ по туризъм","Vocational","Hotel management, culinary arts, restaurant service and tour guiding.","70 Slivnitsa Blvd, Centre",43.2116,27.9112,"Mo-Fr 07:30-19:00; Sa-Su off"],["SU \"St. Kliment Ohridski\"","СУ „Св. Климент Охридски“","Primary & Secondary","Comprehensive school (grades 1–12) in central Varna with foreign-language and IT classes.","25 Mihail Koloni St, Centre",43.2028,27.9195,"Mo-Fr 07:30-19:00; Sa-Su off"],["SU \"Nayden Gerov\"","СУ „Найден Геров“","Primary & Secondary","Large comprehensive school (grades 1–12) in Mladost / Troshevo.","Mladost district",43.2244,27.878,"Mo-Fr 07:30-19:00; Sa-Su off"],["OU \"St. St. Cyril and Methodius\"","ОУ „Св. св. Кирил и Методий“","Primary & Secondary","Central primary school (grades 1–7) with math and foreign-language clubs.","28 Stefan Stambolov St, Centre",43.2055,27.9144,"Mo-Fr 07:30-18:30; Sa-Su off"]],"burgas":[["University \"Prof. Dr. Asen Zlatarov\" – Burgas","Университет „Проф. д-р Асен Златаров“","University","State university offering medicine, computer systems, chemical engineering, tourism and pedagogy.","1 Prof. Yakimov Blvd, Slaveykov",42.506,27.458,"Mo-Fr 07:30-19:30; Sa 08:00-14:00; Su off"],["Burgas Free University (BFU)","БСУ","University","Private university known for law, computer science, business, journalism and social sciences.","62 San Stefano Blvd, Centre",42.5013,27.4694,"Mo-Fr 08:00-19:30; Sa 08:30-15:00; Su off"],["Sofia University – Burgas Branch","СУ – филиал Бургас","University","Branch of Sofia University offering theology, music, business and Japanese/modern studies.","Cultural Centre NHK, Centre",42.4966,27.4728,"Mo-Fr 08:00-18:30; Sa-Su off"],["National Academy of Art – Burgas Branch","НХА – филиал Бургас","University","Fine arts, book & printed graphics, advertising design and fashion design at Magazia 1.","Port of Burgas, Magazia 1",42.4878,27.482,"Mo-Fr 08:30-19:00; Sa 09:00-14:00; Su off"],["PPMG \"Acad. Nikola Obreshkov\"","ППМГ „Акад. Никола Обрешков“","High School","National-top mathematics, informatics and natural sciences high school (grades 5–12).","19 Stefan Stambolov Blvd, Centre",42.5036,27.4697,"Mo-Fr 07:30-19:00; Sa-Su off"],["English Language High School \"Geo Milev\" (AEG)","АЕГ „Гео Милев“","High School","Intensive English language gymnasium with Russian and German as second languages.","Zornitsa district",42.5131,27.473,"Mo-Fr 07:30-19:00; Sa-Su off"],["German Language High School \"Goethe\" (NEG)","НЕГ „Гьоте“","High School","Intensive German language gymnasium offering Deutsches Sprachdiplom (DSD).","19 Stefan Stambolov Blvd, Centre",42.5039,27.4702,"Mo-Fr 07:30-19:00; Sa-Su off"],["Romance Languages High School \"G. S. Rakovski\"","ПГРЕ „Г. С. Раковски“","High School","Intensive French, Spanish and Italian language gymnasium.","107 San Stefano Blvd, Vazrazhdane",42.4997,27.4648,"Mo-Fr 07:30-19:00; Sa-Su off"],["National School of Music and Performing Arts \"Prof. Pancho Vladigerov\"","НУМСИ – Бургас","High School","Classical & pop music, acting, choreography and stage design (grades 1–12).","20 Stefan Stambolov Blvd, Centre",42.5022,27.4685,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Computer Programming and Innovation (PGKPI)","ПГКПИ – Бургас","Vocational","Modern municipal IT high school for software engineering, AI, cybersecurity and game dev.","Meden Rudnik / Campus",42.4562,27.4165,"Mo-Fr 07:30-19:00; Sa-Su off"],["Trade High School – Burgas","Търговска гимназия","Vocational","Banking, accounting, e-commerce, operational accounting and business administration.","122 Aleksandrovska St, Centre",42.5008,27.4718,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Mechanical, Electrical Engineering and Electronics (PGMEE)","ПГМЕЕ – Бургас","Vocational","Mechatronics, industrial electronics, automotive tech and computer networks.","20 Hristo Botev St, Centre",42.4945,27.466,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Tourism \"Prof. Dr. Asen Zlatarov\"","ПГ по туризъм – Бургас","Vocational","Hospitality, culinary arts, restaurant service and coastal tourism management.","64 Demokratsiya Blvd, Lazur",42.5078,27.4785,"Mo-Fr 07:30-19:00; Sa-Su off"],["SU \"St. St. Cyril and Methodius\"","СУ „Св. св. Кирил и Методий“","Primary & Secondary","Oldest school in Burgas (grades 1–12) with arts, design, IT and foreign languages.","13 St. St. Cyril & Methodius Sq., Centre",42.4959,27.4737,"Mo-Fr 07:30-19:00; Sa-Su off"],["OU \"Alexander Georgiev-Kodzhakafaliyata\"","ОУ „Ал. Г. Коджакафалията“","Primary & Secondary","Innovative STEM and robotics primary school (grades 1–7) in central Burgas.","28 Hristo Botev St, Centre",42.4952,27.4671,"Mo-Fr 07:30-18:30; Sa-Su off"],["OU \"Bratya Miladinovi\"","ОУ „Братя Миладинови“","Primary & Secondary","Large primary school (grades 1–7) in Bratya Miladinovi district.","Bratya Miladinovi district",42.503,27.4648,"Mo-Fr 07:30-18:30; Sa-Su off"]],"dobrich":[["Dobrich College – Shumen University \"Bishop Konstantin Preslavski\"","Колеж – Добрич (ШУ)","University","Higher education college for primary & preschool pedagogy, IT, plant protection and agricultural tech.","12 Dobrotitsa St, Centre",43.5681,27.8235,"Mo-Fr 08:00-18:30; Sa 08:30-13:00; Su off"],["Varna University of Management (VUM) – Dobrich Campus","ВУМ – Добрич","University","International business, hospitality, tourism management and software engineering programmes.","3 Bulgaria St, Centre",43.5666,27.8277,"Mo-Fr 08:30-18:00; Sa 09:00-13:00; Su off"],["Language High School \"Geo Milev\" (EG)","ЕГ „Гео Милев“","High School","Dobrich's premier language gymnasium offering intensive German and English programmes.","22 Nezavisimost St, Centre",43.5707,27.824,"Mo-Fr 07:30-19:00; Sa-Su off"],["High School of Mathematics and Natural Sciences \"Ivan Vazov\" (PMG)","ПМГ „Иван Вазов“","High School","Mathematics, informatics, software engineering, biology and chemistry (grades 5–12).","116 25 Septemvri Blvd, Centre",43.5653,27.8245,"Mo-Fr 07:30-19:00; Sa-Su off"],["SU \"St. Kliment Ohridski\" (Arts & Music School)","СУ „Св. Климент Охридски“","High School","Specialized arts school (grades 1–12): music, fine arts, choreography, drama and graphic design.","36 25 Septemvri Blvd, Centre",43.5678,27.8294,"Mo-Fr 07:30-19:00; Sa-Su off"],["Sports School \"Georgi S. Rakovski\"","Спортно училище „Г. С. Раковски“","High School","Sports high school for volleyball, athletics, wrestling, weightlifting, boxing and football.","Druzhba district",43.5625,27.819,"Mo-Fr 07:30-18:30; Sa-Su off"],["Financial and Economic High School \"Vasil Levski\" (FSG)","ФСГ „Васил Левски“","Vocational","Banking, accounting, economic informatics, e-commerce and business administration.","12 Dobrotitsa St, Centre",43.5675,27.8226,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Transport and Construction \"M. V. Lomonosov\"","ПГТС „М. В. Ломоносов“","Vocational","Automotive mechatronics, road transport, computer technology and civil construction.","15 Dobrudzha Blvd",43.5742,27.8295,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Tourism \"P. K. Yavorov\"","ПГ по туризъм „П. К. Яворов“","Vocational","Hotel management, culinary arts, restaurant service and coastal tourism.","52 25 Septemvri Blvd",43.5659,27.8322,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Veterinary Medicine \"Prof. Dr. Georgi Pavlov\"","ПГВМ „Проф. д-р Г. Павлов“","Vocational","Veterinary technician training, animal husbandry and food quality control.","28 Boycho Ognyanov St",43.575,27.819,"Mo-Fr 07:30-18:30; Sa-Su off"],["Vocational High School of Agricultural Economy \"Todor Rachinski\"","ПГАС – Добрич","Vocational","Agricultural mechanization, agronomy, agroecology and farm management.","194 3 Mart Blvd",43.5608,27.8135,"Mo-Fr 07:30-18:30; Sa-Su off"],["SU \"Petar Beron\"","СУ „Петър Берон“","Primary & Secondary","Large comprehensive school (grades 1–12) with mathematics, informatics and language classes.","26 3 Mart Blvd, Centre",43.565,27.8268,"Mo-Fr 07:30-19:00; Sa-Su off"],["SU \"Dimitar Talev\"","СУ „Димитър Талев“","Primary & Secondary","Comprehensive school (grades 1–12) in Balik / Druzhba with IT, entrepreneurship and languages.","Balik district",43.5762,27.8082,"Mo-Fr 07:30-19:00; Sa-Su off"],["SU \"Lyuben Karavelov\"","СУ „Любен Каравелов“","Primary & Secondary","Comprehensive school (grades 1–12) with software, entrepreneurship and foreign languages.","Druzhba 1 district",43.5592,27.8212,"Mo-Fr 07:30-19:00; Sa-Su off"],["OU \"Hristo Botev\"","ОУ „Христо Ботев“","Primary & Secondary","Central primary school (grades 1–7) near Freedom Square and City Park.","15 Tsar Osvoboditel St, Centre",43.5688,27.8312,"Mo-Fr 07:30-18:30; Sa-Su off"],["OU \"Stefan Karadzha\"","ОУ „Стефан Караджа“","Primary & Secondary","Primary school (grades 1–7) with strong math, robotics and arts extracurriculars.","110 25 Septemvri Blvd",43.5655,27.8224,"Mo-Fr 07:30-18:30; Sa-Su off"]],"ruse":[["University of Ruse \"Angel Kanchev\"","РУ „Ангел Кънчев“","University","Major state university with 8 faculties: engineering, computer science, law, economics, healthcare and education.","8 Studentska St",43.856,25.972,"Mo-Fr 07:30-20:00; Sa 08:00-14:00; Su off"],["High School of Mathematics \"Baba Tonka\" (MG)","МГ „Баба Тонка“","High School","One of Bulgaria's top mathematics and informatics high schools (grades 5–12).","18 Ivan Vazov St, Centre",43.8453,25.9554,"Mo-Fr 07:30-19:00; Sa-Su off"],["English Language High School \"Geo Milev\" (AEG)","АЕГ „Гео Милев“","High School","Intensive English language gymnasium with German, French and Spanish tracks.","19 Aleksandrovska St, Centre",43.8468,25.951,"Mo-Fr 07:30-19:00; Sa-Su off"],["SUPE \"Friedrich Schiller\" (European Languages School)","СУПНЕ „Фридрих Шилер“","High School","Grades 1–12 specialized in German, English and Russian with DSD certification.","40 Vardar St, Vazrazhdane",43.8512,25.9675,"Mo-Fr 07:30-19:00; Sa-Su off"],["National School of Arts \"Prof. Veselin Stoyanov\"","НУИ „Проф. Веселин Стоянов“","High School","Music, classical & folk dance, fine arts and advertising graphics (grades 1–12).","33 Borisova St, Centre",43.8442,25.9522,"Mo-Fr 07:30-19:00; Sa-Su off"],["Sports School \"Mayor Atanas Uzunov\"","СУ „Майор Атанас Узунов“","High School","Sports high school for rowing, canoeing, boxing, wrestling, basketball and athletics.","26 Tsvyatko Radoinov St",43.8428,25.963,"Mo-Fr 07:30-18:30; Sa-Su off"],["Vocational High School of Electrical Engineering and Electronics \"Apostol Arnaudov\"","ПГЕЕ „Апостол Арнаудов“","Vocational","System programming, computer networks, industrial electronics and renewable energy.","14 P. Hitov St, Vazrazhdane",43.852,25.9642,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Economics and Management \"Elias Canetti\"","ПГИУ „Елиас Канети“","Vocational","Banking, operational accounting, e-commerce and economic informatics.","62 Borisova St, Centre",43.8415,25.9532,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Construction and Architecture \"Penyo Penev\"","ПГСАГ „Пеньо Пенев“","Vocational","Architecture, civil construction, geodesy and interior design.","110 Tsar Osvoboditel Blvd",43.8485,25.9628,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of River Shipping and Shipbuilding","ПГ по речно корабостроене и корабоплаване","Vocational","Unique Bulgarian school for Danube navigation, marine mechanics and shipbuilding.","18 Pridunavski Blvd, Danube Quay",43.8535,25.954,"Mo-Fr 07:30-18:30; Sa-Su off"],["Vocational High School of Tourism \"Ivan P. Pavlov\"","ПГ по туризъм „Иван П. Павлов“","Vocational","Hospitality, culinary arts, restaurant service and tourism management.","101 Tsar Osvoboditel Blvd",43.8478,25.9612,"Mo-Fr 07:30-19:00; Sa-Su off"],["SU \"Hristo Botev\"","СУ „Христо Ботев“","Primary & Secondary","Historic comprehensive school (grades 1–12) in central Ruse with languages and STEM.","27 Konstantin Irechek St, Centre",43.846,25.957,"Mo-Fr 07:30-19:00; Sa-Su off"],["SU \"Vasil Levski\"","СУ „Васил Левски“","Primary & Secondary","Large comprehensive school (grades 1–12) in Zdravets with Chinese, English and IT.","Zdravets-Iztok district",43.8555,25.984,"Mo-Fr 07:30-19:00; Sa-Su off"],["OU \"Ivan Vazov\"","ОУ „Иван Вазов“","Primary & Secondary","Central primary school (grades 1–7) near Liberty Square.","15 Angel Kanchev St, Centre",43.8474,25.9558,"Mo-Fr 07:30-18:30; Sa-Su off"],["OU \"Lyuben Karavelov\"","ОУ „Любен Каравелов“","Primary & Secondary","Primary school (grades 1–7) with strong mathematics and music programmes.","50 Borisova St, Centre",43.8429,25.9525,"Mo-Fr 07:30-18:30; Sa-Su off"]],"starazagora":[["Trakia University – Stara Zagora","Тракийски университет","University","State university with faculties of medicine, veterinary medicine, agriculture, economics and pedagogy.","Student Campus, East",42.411,25.665,"Mo-Fr 07:30-19:30; Sa 08:00-14:00; Su off"],["Trakia University – Medical Faculty","Медицински факултет (ТрУ)","University","Medicine, medical rehabilitation and nursing programmes in English and Bulgarian.","11 Armeyska St, West",42.4222,25.6085,"Mo-Fr 07:30-19:30; Sa 08:00-13:00; Su off"],["PPMG \"Geo Milev\"","ППМГ „Гео Милев“","High School","High School of Mathematics and Natural Sciences (grades 5–12) with strong Olympiad tradition.","123 Avgustа Trayana St, Centre",42.4292,25.6225,"Mo-Fr 07:30-19:00; Sa-Su off"],["Foreign Language High School \"Romain Rolland\" (GPCHE)","ГПЧЕ „Ромен Ролан“","High School","Prestigious foreign language gymnasium offering English, German and French tracks.","62 Tsar Simeon Veliki Blvd, Centre",42.4252,25.6195,"Mo-Fr 07:30-19:00; Sa-Su off"],["National School of Music and Performing Arts \"Hristina Morfova\"","НУМСИ „Христина Морфова“","High School","Classical & folk music, opera singing, ballet and stage arts (grades 1–12).","102 Tsar Simeon Veliki Blvd, Centre",42.4268,25.6288,"Mo-Fr 07:30-19:00; Sa-Su off"],["Sports School \"Todor Kableshkov\"","СУ „Тодор Каблешков“","High School","Sports high school for football, athletics, basketball, judo and wrestling.","Beroe Stadium area",42.4335,25.619,"Mo-Fr 07:30-18:30; Sa-Su off"],["PGKNMA \"Prof. Minko Balkanski\"","ПГКНМА „Проф. Минко Балкански“","Vocational","Specialized high school for computer sciences, software engineering and mathematical analysis.","88 Tsar Simeon Veliki Blvd",42.4262,25.6242,"Mo-Fr 07:30-19:00; Sa-Su off"],["Trade High School \"Knyaz Simeon Tarnovski\"","ТГ „Княз Симеон Търновски“","Vocational","Banking, operational accounting, e-commerce and business administration.","28 Ruski Blvd, Centre",42.4224,25.6262,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Electrical Engineering \"G. S. Rakovski\"","ПГЕТ „Г. С. Раковски“","Vocational","Computer systems, industrial electronics, electrical installations and renewable energy.","46 Patriarh Evtimiy Blvd",42.4185,25.6352,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Construction and Geodesy \"Lubor Bayer\"","ПГСАГ „Лубор Байер“","Vocational","Civil construction, architecture, geodesy and park landscaping.","79 Sv. Otets Paisiy St",42.4235,25.6318,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Veterinary Medicine \"Ivan P. Pavlov\"","ПГВМ „Иван П. Павлов“","Vocational","Veterinary medicine technician training and animal health diagnostics.","167 Tsar Simeon Veliki Blvd",42.4282,25.643,"Mo-Fr 07:30-18:30; Sa-Su off"],["SU \"Maxim Gorky\"","СУ „Максим Горки“","Primary & Secondary","Comprehensive school (grades 1–12) known for Russian, Spanish, Chinese and English.","42 Savа Silov St, Centre",42.424,25.6218,"Mo-Fr 07:30-19:00; Sa-Su off"],["SU \"Ivan Vazov\"","СУ „Иван Вазов“","Primary & Secondary","Central comprehensive school (grades 1–12) with language, IT and economics profiles.","78 Gen. Gurko St, Centre",42.4245,25.6305,"Mo-Fr 07:30-19:00; Sa-Su off"],["2nd Primary School \"P. R. Slaveykov\"","2 ОУ „П. Р. Славейков“","Primary & Secondary","Central primary school (grades 1–7) with strong math and foreign language programmes.","45 Sv. Knyaz Boris Blvd, Centre",42.4258,25.633,"Mo-Fr 07:30-18:30; Sa-Su off"],["6th Primary School \"St. Nikola\"","6 ОУ „Свети Никола“","Primary & Secondary","Historic primary school (grades 1–7) next to the central square.","124 Tsar Simeon Veliki Blvd, Centre",42.4272,25.632,"Mo-Fr 07:30-18:30; Sa-Su off"]],"tarnovo":[["University of Veliko Tarnovo \"St. Cyril and St. Methodius\" (VTU)","ВТУ „Св. св. Кирил и Методий“","University","Major state university (1963) for humanities, languages, law, economics, IT, history and fine arts.","2 Teodosiy Tarnovski St, Sveta Gora",43.0815,25.637,"Mo-Fr 07:30-20:00; Sa 08:00-14:00; Su off"],["Vasil Levski National Military University (NVU)","НВУ „Васил Левски“","University","Bulgaria's oldest military academy (1878) offering security, logistics, engineering and officer training.","76 Bulgaria Blvd, West",43.0772,25.611,"Mo-Fr 07:30-18:30; Sa-Su off"],["Medical University – Varna (Veliko Tarnovo Branch)","МУ – Варна (филиал В. Търново)","University","Nursing and midwifery higher education programmes linked to Veliko Tarnovo Regional Hospital.","22 Mihail Kefalov St",43.0788,25.6225,"Mo-Fr 08:00-18:00; Sa-Su off"],["PMG \"Vasil Drumev\"","ПМГ „Васил Друмев“","High School","High School of Mathematics and Natural Sciences (grades 5–12) with strong IT and science tracks.","11 V. Blagoeva St",43.0762,25.6265,"Mo-Fr 07:30-19:00; Sa-Su off"],["Language High School \"Prof. Dr. Asen Zlatarov\" (PEG)","ПЕГ „Проф. д-р Асен Златаров“","High School","Intensive English, German, French and Spanish language gymnasium.","10 Slavyanska St, Centre",43.0802,25.6305,"Mo-Fr 07:30-19:00; Sa-Su off"],["Humanitarian High School \"St. St. Cyril and Methodius\"","ХГ „Св. св. Кирил и Методий“","High School","Historic gymnasium (founded 1871) focusing on humanities, journalism and languages.","1 Sv. Kliment Ohridski St, Old Town",43.083,25.6432,"Mo-Fr 07:30-19:00; Sa-Su off"],["Sports School \"Georgi Zhivkov\"","СУ „Георги Живков“","High School","Sports high school for football, handball, athletics, wrestling and swimming.","44 Bulgaria Blvd",43.079,25.6175,"Mo-Fr 07:30-18:30; Sa-Su off"],["Staroprestolna Vocational High School of Economics \"Dr. Petar Aladzhev\"","СПГИ „Д-р Петър Аладжев“","Vocational","Banking, operational accounting, e-commerce and economic informatics.","21 Nezavisimost St, Centre",43.0818,25.6352,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Construction and Architecture \"Kolyu Ficheto\"","ПГСАГ „Колю Фичето“","Vocational","Architecture, civil construction, geodesy, real estate and park landscaping.","18 Nikola Gabrovski St",43.0785,25.624,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Electronics \"A. S. Popov\"","ПГЕ „А. С. Попов“","Vocational","Computer technology, system programming, telecoms and industrial electronics.","14 Nikola Gabrovski St",43.0792,25.6258,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Tourism \"Dr. Vasil Beron\"","ПГ по туризъм „Д-р Васил Берон“","Vocational","Hotel management, culinary arts, tour guiding and cultural heritage tourism.","28 Tsar Todor Svetoslav St",43.0808,25.6328,"Mo-Fr 07:30-19:00; Sa-Su off"],["SU \"Emiliyan Stanev\"","СУ „Емилиян Станев“","Primary & Secondary","Largest school in Veliko Tarnovo (grades 1–12) with IT, arts, music and language classes.","26 Magistralna St, Buzludzha",43.0742,25.6195,"Mo-Fr 07:30-19:00; Sa-Su off"],["SU \"Vela Blagoeva\"","СУ „Вела Благоева“","Primary & Secondary","Innovative comprehensive school (grades 1–12) in Buzludzha with digital skills and STEM.","Buzludzha district",43.0715,25.6145,"Mo-Fr 07:30-19:00; Sa-Su off"],["OU \"Bacho Kiro\"","ОУ „Бачо Киро“","Primary & Secondary","Primary school (grades 1–7) in central Veliko Tarnovo.","18 Hristo Botev St, Centre",43.0795,25.6285,"Mo-Fr 07:30-18:30; Sa-Su off"]],"pleven":[["Medical University – Pleven","МУ – Плевен","University","Leading medical university known for robotic surgery training, medicine, pharmacy and English programmes.","1 Sv. Kliment Ohridski St, Centre",43.419,24.615,"Mo-Fr 07:30-19:30; Sa 08:00-13:00; Su off"],["Georgi Benkovski Bulgarian Air Force Academy","ВВВУ „Георги Бенковски“","University","Aviation engineering, pilot training, air traffic control and avionics (Pleven / Dolna Mitropoliya).","Dolna Mitropoliya (Pleven region)",43.4685,24.531,"Mo-Fr 07:30-18:30; Sa-Su off"],["High School of Mathematics \"Geo Milev\" (MG)","МГ „Гео Милев“","High School","Premier mathematics, informatics and natural sciences high school (grades 5–12).","150 Hristo Botev Blvd, Centre",43.409,24.6215,"Mo-Fr 07:30-19:00; Sa-Su off"],["Foreign Language High School \"Dimitar Dimov\" (PGCHE)","ПГПЧЕ „Димитър Димов“","High School","Intensive English, German, French and Spanish language gymnasium.","45 Danail Popov St, Centre",43.4138,24.6192,"Mo-Fr 07:30-19:00; Sa-Su off"],["National School of Arts \"Panayot Pipkov\"","НУИ „Панайот Пипков“","High School","Music, Bulgarian folk dance, acting and fine arts (grades 1–12).","13 San Stefano St, Centre",43.4126,24.6164,"Mo-Fr 07:30-19:00; Sa-Su off"],["Sports School \"Georgi Benkovski\"","СУ „Георги Бенковски“","High School","Sports high school for basketball, athletics, boxing, wrestling, karate and football.","26 Georgi Kochev St",43.4112,24.6062,"Mo-Fr 07:30-18:30; Sa-Su off"],["State Financial and Business High School \"Intelekt\" (DFSG)","ДФСГ „Интелект“","Vocational","Banking, accounting, e-commerce, economic informatics and business management.","22 Tsar Samuil St, Centre",43.4154,24.6112,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Electronics and Chemical Technologies \"Prof. Asen Zlatarov\"","ПГЕХТ „Проф. Асен Златаров“","Vocational","Computer systems, system programming, industrial electronics and chemical tech.","21 Storgosia Blvd",43.4182,24.6012,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Construction and Architecture \"Nikola Fichev\"","ПГСАГ „Никола Фичев“","Vocational","Civil construction, architecture, geodesy and interior design.","108 Ruse Blvd",43.4175,24.6295,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Tourism \"Aleko Konstantinov\"","ПГ по туризъм „Алеко Константинов“","Vocational","Hospitality, culinary arts, restaurant management and tourism.","124 Ruse Blvd",43.418,24.631,"Mo-Fr 07:30-19:00; Sa-Su off"],["Vocational High School of Mechanical and Electrical Engineering (PGMET)","ПГМЕТ – Плевен","Vocational","Mechatronics, CNC machining, electrical installations and automotive systems.","42 Georgi Kochev St",43.4125,24.6042,"Mo-Fr 07:30-19:00; Sa-Su off"],["SU \"Ivan Vazov\"","СУ „Иван Вазов“","Primary & Secondary","Largest comprehensive school in Pleven (grades 1–12) with IT, STEM and foreign-language profiles.","33 San Stefano St, Centre",43.4114,24.6175,"Mo-Fr 07:30-19:00; Sa-Su off"],["SU \"Stoyan Zaimov\"","СУ „Стоян Заимов“","Primary & Secondary","Comprehensive school (grades 1–12) with mathematics, humanities and language tracks.","12 Georgi Benkovski St",43.4095,24.6115,"Mo-Fr 07:30-19:00; Sa-Su off"],["OU \"Yordan Yovkov\"","ОУ „Йордан Йовков“","Primary & Secondary","Primary school (grades 1–7) in central Pleven with robotics and arts clubs.","50 General Vladimir Vazov St",43.4148,24.6228,"Mo-Fr 07:30-18:30; Sa-Su off"],["OU \"Dr. Petar Beron\"","ОУ „Д-р Петър Берон“","Primary & Secondary","Primary school (grades 1–7) near Vazrazhdane Square.","12 Hristo Yasenov St, Centre",43.4162,24.6138,"Mo-Fr 07:30-18:30; Sa-Su off"]]};
+/* Real photos: put files at img/<city>/<slug>.jpg and list the slugs here, e.g. PHOTOS.sofia=["alexander-nevsky-cathedral"] */
+const PHOTOS={};
+const slug=n=>n.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+let uid=0;
+function art(l,c,i){
+ const n=l[0],t=l[3],u="a"+(uid++),P=c.p;
+ const kind=/Cathedral|Church|Mosque|Monastery|Mausoleum|Rotunda|Nedelya/i.test(n)?"dome":/Theatre|Forum|Stadium|Therm|Serdica|Sexaginta|Augusta|Neolithic/i.test(n)?"ruin":/Fortress|Tsarevets|Trapezitsa|Nebet|Arbanasi|Tepe/i.test(n)?"fort":/Sea|beach|Pier|Island|Lake|Danube|Bridge|Canal|Dolphin|embankment/i.test(n)?"sea":t==="Park"?"park":t==="Education"?"uni":(t==="Shopping"||t==="Food"||/Street|Square|House|Boulevard/i.test(n))?"street":"mon";
+ const SK=[["#f4b183","#fde6cf"],["#7fb6e3","#e2f0fb"],["#4a3f7a","#e59072"],["#22304f","#5c6fa3"]][(i+n.length)%4];
+ const night=SK[0]==="#22304f",sil=night?"#151a2a":"#2d3140",lit=night?"#f2c14e":"#ffffff";
+ let s=`<svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="${u}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${SK[0]}"/><stop offset="1" stop-color="${SK[1]}"/></linearGradient></defs><rect width="400" height="260" fill="url(#${u})"/>`;
+ s+=`<circle cx="${300-(i*37)%200}" cy="62" r="${night?16:26}" fill="${night?'#f4f1de':'#fff6d8'}" opacity=".9"/>`;
+ s+=`<path d="M0 200 Q100 ${160+(i*13)%30} 200 190 T400 180 V260 H0z" fill="${P}" opacity=".35"/>`;
+ const W=(x,y,w,h)=>{let g="";for(let yy=y;yy<y+h-8;yy+=18)for(let xx=x;xx<x+w-6;xx+=16)g+=`<rect x="${xx}" y="${yy}" width="7" height="10" fill="${lit}" opacity="${night?.85:.35}"/>`;return g};
+ if(kind==="dome")s+=`<rect x="140" y="140" width="120" height="75" fill="${sil}"/><path d="M150 142 Q200 62 250 142z" fill="${sil}"/><rect x="197" y="70" width="6" height="22" fill="${sil}"/><path d="M110 160 Q130 125 150 160z M250 160 Q270 125 290 160z" fill="${sil}"/><rect x="110" y="158" width="40" height="57" fill="${sil}"/><rect x="250" y="158" width="40" height="57" fill="${sil}"/><rect x="300" y="100" width="22" height="115" fill="${sil}"/><path d="M296 100 l15 -26 l15 26z" fill="${sil}"/><path d="M184 215 v-28 a16 16 0 0 1 32 0 v28z" fill="${lit}" opacity=".5"/>`;
+ else if(kind==="ruin"){s+=`<path d="M60 215 Q200 120 340 215z" fill="${sil}" opacity=".35"/>`;for(let k=0;k<4;k++)s+=`<path d="M${80+k*18} 215 Q200 ${140+k*16} ${320-k*18} 215" stroke="${sil}" stroke-width="5" fill="none"/>`;for(let k=0;k<6;k++)s+=`<rect x="${110+k*32}" y="${120+(k%3)*12}" width="12" height="${95-(k%3)*12}" fill="${sil}"/>`;s+=`<rect x="104" y="114" width="90" height="10" fill="${sil}"/>`}
+ else if(kind==="fort"){s+=`<path d="M0 215 Q120 120 220 130 T400 200 V260 H0z" fill="${sil}" opacity=".55"/><path d="M70 160 H330 V180 H70z" fill="${sil}"/>`;for(let x=70;x<330;x+=20)s+=`<rect x="${x}" y="150" width="11" height="12" fill="${sil}"/>`;s+=`<rect x="230" y="82" width="38" height="80" fill="${sil}"/>`;for(let x=230;x<268;x+=13)s+=`<rect x="${x}" y="72" width="8" height="12" fill="${sil}"/>`;s+=`<rect x="243" y="100" width="10" height="16" fill="${lit}" opacity=".6"/>`}
+ else if(kind==="sea"){s+=`<rect y="170" width="400" height="90" fill="#2f78b8"/>`;for(let k=0;k<5;k++)s+=`<path d="M${(k*83)%380} ${190+k*12} q12 -6 24 0 t24 0" stroke="#fff" stroke-width="2.5" fill="none" opacity=".6"/>`;s+=/Bridge/.test(n)?`<path d="M0 150 H400" stroke="${sil}" stroke-width="8"/>${[60,160,260,360].map(x=>`<path d="M${x-50} 150 Q${x} 100 ${x+50} 150" stroke="${sil}" stroke-width="4" fill="none"/><rect x="${x-4}" y="150" width="8" height="40" fill="${sil}"/>`).join("")}`:/Pier/.test(n)?`<rect x="150" y="160" width="250" height="8" fill="${sil}"/>${[170,220,270,320,370].map(x=>`<rect x="${x}" y="160" width="5" height="30" fill="${sil}"/>`).join("")}`:`<path d="M0 170 Q80 150 140 170z" fill="${sil}" opacity=".7"/><path d="M290 160 l18 -40 l18 40z" fill="#fff"/><path d="M284 162 h50 l-8 10 h-34z" fill="${sil}"/>`}
+ else if(kind==="park"){s+=`<rect y="200" width="400" height="60" fill="#3d7a3f" opacity=".7"/><path d="M180 260 Q200 220 230 200" stroke="#e8dcc0" stroke-width="14" fill="none"/>`;[[60,150,40],[120,165,30],[300,145,46],[360,170,26],[250,175,22]].forEach(([x,y,r])=>s+=`<rect x="${x-4}" y="${y}" width="8" height="${210-y}" fill="#4a3b2a"/><circle cx="${x}" cy="${y}" r="${r}" fill="#2f6b34"/><circle cx="${x-r/3}" cy="${y-r/3}" r="${r/2}" fill="#4f9a52" opacity=".7"/>`)}
+ else if(kind==="uni")s+=`<rect x="100" y="125" width="200" height="90" fill="${sil}"/><path d="M90 128 L200 80 L310 128z" fill="${sil}"/>${[120,150,180,210,240,270].map(x=>`<rect x="${x}" y="140" width="10" height="70" fill="${lit}" opacity=".35"/>`).join("")}<rect x="90" y="210" width="220" height="8" fill="${sil}"/>`;
+ else if(kind==="street")[[40,70,110],[110,60,90],[170,70,120],[240,60,95],[300,80,115]].forEach(([x,w,h])=>{s+=`<rect x="${x}" y="${215-h}" width="${w}" height="${h}" fill="${sil}"/><path d="M${x-4} ${215-h} l${w/2+4} -22 l${w/2+4} 22z" fill="${P}" opacity=".9"/>${W(x+8,225-h,w-8,h-20)}`});
+ else s+=`<rect x="170" y="180" width="60" height="35" fill="${sil}"/><rect x="186" y="80" width="28" height="100" fill="${sil}"/><circle cx="200" cy="68" r="12" fill="${sil}"/><path d="M200 56 l-14 -20 l28 0z" fill="${sil}"/>`;
+ s+=`<rect y="215" width="400" height="45" fill="${sil}" opacity=".85"/></svg>`;
+ return s;
+}
+function photo(cityKey,l,i){
+ const c=C[cityKey],sl=slug(l[0]),has=(PHOTOS[cityKey]||[]).includes(sl);
+ return art(l,c,i)+(has?`<img src="img/${cityKey}/${sl}.jpg" alt="${esc(l[0])}, ${esc(c.n)}" loading="lazy">`:"");
+}
+
+const SECS=[["food","Food & groceries"],["rent","Housing & rent"],["clothing","Clothing"],["schools","Schools & education"],["transport","Transport"],["health","Healthcare"],["utilities","Utilities & bills"],["documents","Documents & municipal services"],["budget","Monthly budget"]];
+const VIEWS=["home","about","map","petitions","calendar","landmarks","education"];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let cur=store.get("oc-city","sofia");if(!C[cur])cur="sofia";
+let cf="All",view="home",topic="food";
+
+/* ---------- flag drawing (300×200) ---------- */
+function shield(a){
+ const {x,y,s,q}=a,w=70*s,h=84*s,l=x-w/2,t=y-h/2;
+ const sp=`M${l} ${t} H${l+w} V${t+h*.55} Q${l+w} ${t+h*.92} ${x} ${t+h} Q${l} ${t+h*.92} ${l} ${t+h*.55}Z`;
+ const id="c"+Math.random().toString(36).slice(2,7);
+ let g=`<clipPath id="${id}"><path d="${sp}"/></clipPath>`;
+ if(a.fimb)g+=`<path d="${sp}" fill="#fff" stroke="#fff" stroke-width="${10*s}"/>`;
+ g+=`<g clip-path="url(#${id})"><rect x="${l}" y="${t}" width="${w/2}" height="${h/2}" fill="${q[0]}"/><rect x="${x}" y="${t}" width="${w/2}" height="${h/2}" fill="${q[1]}"/><rect x="${l}" y="${y}" width="${w/2}" height="${h/2+2}" fill="${q[2]}"/><rect x="${x}" y="${y}" width="${w/2}" height="${h/2+2}" fill="${q[3]}"/>`;
+ if(a.waves)for(let i=0;i<3;i++)g+=`<path d="M${l} ${y+10*s+i*10*s} q${w/8} ${-6*s} ${w/4} 0 t${w/4} 0 t${w/4} 0 t${w/4} 0" stroke="#fff" stroke-width="${2.5*s}" fill="none"/>`;
+ if(a.lion)g+=`<path d="M${x-16*s} ${y-2*s} q${6*s} ${-22*s} ${18*s} ${-18*s} q${10*s} ${2*s} ${12*s} ${10*s} l${-6*s} ${10*s} h${-24*s}z" fill="#e3b33b"/>`;
+ if(a.waves)g+=`<rect x="${x-3*s}" y="${t+12*s}" width="${6*s}" height="${30*s}" fill="#fff"/><circle cx="${x}" cy="${t+10*s}" r="${4*s}" fill="#fff"/>`;
+ g+=`</g><path d="${sp}" fill="none" stroke="#c9a227" stroke-width="${2.5*s}"/>`;
+ if(a.wall){const wy=t-10*s;g+=`<path d="M${l+6*s} ${t} V${wy} h${8*s} v${4*s} h${7*s} v${-4*s} h${8*s} v${4*s} h${7*s} v${-4*s} h${8*s} v${4*s} h${7*s} v${-4*s} h${7*s} V${t}Z" fill="#c9a227"/>`}
+ if(a.crown){const cy=t-6*s;g+=`<path d="M${x-24*s} ${cy} l${6*s} ${-16*s} l${9*s} ${10*s} l${9*s} ${-16*s} l${9*s} ${16*s} l${9*s} ${-10*s} l${6*s} ${16*s}z" fill="#d4a017" stroke="#9a7410" stroke-width="1"/>`}
+ if(a.ribbon){const ry=t+h+4*s;g+=`<path d="M${x-48*s} ${ry} q${48*s} ${16*s} ${96*s} 0 l${-6*s} ${12*s} q${-42*s} ${14*s} ${-84*s} 0z" fill="#c8102e"/>`}
+ return g;
+}
+function flagSVG(c){
+ const f=c.fl,tot=f.h.reduce((a,r)=>a+r[1],0);let y=0,g="";
+ f.h.forEach(([col,wt])=>{const hh=200*wt/tot;g+=`<rect x="0" y="${y}" width="300" height="${hh+.5}" fill="${col}"/>`;y+=hh});
+ if(f.arms)g+=shield(f.arms);
+ return g;
+}
+
+/* ---------- theme ---------- */
+const SUN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const MOON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+let mode=store.get("oc-mode","light");
+function applyMode(){document.documentElement.dataset.mode=mode;$("tog").innerHTML=(mode==="dark"?SUN:MOON);$("tog").title=mode==="dark"?"Light mode":"Dark mode";$("tog").setAttribute("aria-label",mode==="dark"?"Switch to light mode":"Switch to dark mode");$("tog").setAttribute("aria-pressed",String(mode==="dark"))}
+
+$("city").innerHTML=KEYS.map(k=>`<option value="${k}">${C[k].n}</option>`).join("");
+
+function theme(){
+ const c=C[cur],r=document.documentElement.style;
+ r.setProperty("--p",c.p);
+ const bars=c.bar.map(x=>`<i style="background:${x}"></i>`).join("");$("stripe").innerHTML=bars;$("stripe2").innerHTML=bars;
+ $("mini").innerHTML=flagSVG(c);$("city").value=cur;document.title="Online City · "+c.n;
+ $("f-txt").textContent=c.n+" · "+c.bg;
+}
+
+/* ---------- views ---------- */
+function sky(){
+ const c=C[cur];$("hflag").innerHTML=flagSVG(c);
+ const order=[cur,...KEYS.filter(k=>k!==cur)],items=[];
+ order.forEach(k=>C[k].L.filter(l=>l[3]!=="Education").slice(0,k===cur?6:3).forEach((l,i)=>items.push([k,l,i])));
+ const one=items.map(([k,l,i])=>`<figure class="ph">${photo(k,l,i)}<figcaption>${esc(l[0])}<small>${esc(C[k].n)}</small></figcaption></figure>`).join("");
+ $("track").innerHTML=one+one;
+}
+const TI={
+ map:'<path d="M7 2.8 2.5 4.6v12.6L7 15.4l6 1.8 4.5-1.8V2.8L13 4.6zM7 2.8v12.6M13 4.6v12.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>',
+ pen:'<path d="M13.2 2.8l4 4L7 17H3v-4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+ cal:'<rect x="2.5" y="4" width="15" height="13.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M2.5 8.5h15M6.5 2v4M13.5 2v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+ home:'<path d="M3 9.5 10 3l7 6.5V17a1 1 0 0 1-1 1h-3.5v-5h-5v5H4a1 1 0 0 1-1-1z" fill="currentColor"/>',
+ cap:'<path fill="currentColor" d="M10 3 .5 7.5 10 12l7.5-3.6V13H19V7.5zM4.5 10.6V14c0 1.5 2.5 3 5.5 3s5.5-1.5 5.5-3v-3.4L10 13.2z"/>',
+ bars:'<path d="M3.5 17v-6M8.2 17V5M12.8 17v-8M17.5 17V3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>'};
+function home(){
+ const c=C[cur];$("h-region").textContent=c.reg+" · "+c.bg;$("h-title").innerHTML="Welcome to <span>"+esc(c.n)+"</span>.";$("h-lede").textContent=c.lede;
+ const one=c.rent[1];
+ $("h-stats").innerHTML=[["Population",c.pop],["Curated places",String(c.L.length)],["1-bed rent / month",`€${one[1]}–${one[2]}`]].map(([l,v])=>`<div class="stat"><b>${esc(v)}</b>${l}</div>`).join("");
+ $("h-tiles").innerHTML=[["#map","City map","Shops, bus stops, landmarks and places nearby.","map","#007aff"],["#petitions","Petitions","Sign what you want the municipality to change.","pen","#ff3b30"],["#calendar","Calendar","Concerts, exhibitions, sport and school dates.","cal","#ff9500"],["#rent","Housing","What renting a flat costs in "+c.n+".","home","#34c759"],["#schools","Schools","Kindergartens, schools and universities.","cap","#5856d6"],["#budget","Household budget","Plan a month of living costs.","bars","#af52de"]].map(([h,t,d,ic,col])=>`<a class="tile" href="${h}"><span class="ic" style="background:${col}"><svg viewBox="0 0 20 20" aria-hidden="true">${TI[ic]}</svg></span><h3>${t}</h3><span class="mut">${esc(d)}</span></a>`).join("");
+ sky();
+}
+function about(){const c=C[cur];$("a-flag").innerHTML=flagSVG(c);$("a-name").textContent="Flag of "+c.n;$("a-desc").textContent=c.fd}
+
+
+/* ---------- opening hours engine (curated + live OSM + typical fallback) ---------- */
+const OH_DAYS=["Mo","Tu","We","Th","Fr","Sa","Su"];
+const OH_FULL=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const OH_DAY_MAP={mo:0,tu:1,we:2,th:3,fr:4,sa:5,su:6};
+const ohCache=new Map(),ohPending=new Set();
+const pad2=n=>String(n).padStart(2,"0");
+const fmtMin=m=>{const h=Math.floor(((m%1440)+1440)%1440/60),mm=((m%60)+60)%60;return pad2(h)+":"+pad2(mm)};
+const toMin=(h,m)=>h*60+m;
+function parseDaysPart(part){
+ const s=part.trim().toLowerCase();
+ if(!s||s==="daily"||s==="every day")return[0,1,2,3,4,5,6];
+ const out=new Set();
+ s.split(",").forEach(tok=>{
+  tok=tok.trim();
+  const m=tok.match(/^(mo|tu|we|th|fr|sa|su)\s*[-–]\s*(mo|tu|we|th|fr|sa|su)$/);
+  if(m){
+   let a=OH_DAY_MAP[m[1]],b=OH_DAY_MAP[m[2]];
+   for(let i=0;i<7;i++){out.add((a+i)%7);if((a+i)%7===b)break}
+  }else if(OH_DAY_MAP[tok]!=null){
+   out.add(OH_DAY_MAP[tok]);
+  }
+ });
+ return out.size?[...out]:null;
+}
+function parseOH(str){
+ if(!str)return null;
+ const raw=String(str).trim();
+ if(/^(24\/7|24 hours|00:00-24:00)$/i.test(raw))return{is24:true,days:Array.from({length:7},()=>[[0,1440]])};
+ const days=Array.from({length:7},()=>[]);
+ let matched=false;
+ raw.split(";").forEach(rule=>{
+  rule=rule.trim();if(!rule)return;
+  if(/^ph\b/i.test(rule))return;
+  const offM=rule.match(/^([a-z,\-–\s]+?)\s+(off|closed)$/i);
+  if(offM){
+   const ds=parseDaysPart(offM[1]);
+   if(ds){ds.forEach(d=>days[d]=[]);matched=true}
+   return;
+  }
+  const idx=rule.search(/\d{1,2}:\d{2}/);
+  if(idx<0)return;
+  const dPart=rule.slice(0,idx).trim(),tPart=rule.slice(idx).trim();
+  const ds=dPart?parseDaysPart(dPart):[0,1,2,3,4,5,6];
+  if(!ds)return;
+  const spans=[];
+  tPart.split(",").forEach(tp=>{
+   const tm=tp.trim().match(/^(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})/);
+   if(!tm)return;
+   const a=toMin(+tm[1],+tm[2]),b=toMin(+tm[3],+tm[4]);
+   if(a<=1440&&b<=1440)spans.push([a,b===0?1440:b]);
+  });
+  if(spans.length){
+   ds.forEach(d=>{days[d]=spans.slice()});
+   matched=true;
+  }
+ });
+ return matched?{is24:false,days}:null;
+}
+function evalHours(ohStr,nowDate){
+ const parsed=parseOH(ohStr);
+ if(!parsed)return null;
+ const now=nowDate||new Date();
+ const dow=(now.getDay()+6)%7,curM=now.getHours()*60+now.getMinutes();
+ const week=parsed.days.map((spans,i)=>({
+  day:OH_FULL[i],
+  today:i===dow,
+  text:parsed.is24?"Open 24 hours":spans.length?spans.map(([a,b])=>fmtMin(a)+"–"+fmtMin(b)).join(", "):"Closed"
+ }));
+ if(parsed.is24){
+  return{state:"h24",isOpen:true,label:"Open 24h",short:"Open 24h",detail:"Open 24 hours",todayText:"Open 24 hours",opens:"00:00",closes:"24:00",week};
+ }
+ // Check overnight carryover from yesterday
+ const yDow=(dow+6)%7;
+ for(const[a,b]of parsed.days[yDow]){
+  if(b<a&&curM<b){
+   const left=b-curM,cl=fmtMin(b);
+   const st=left<=45?"closing":"open";
+   return{state:st,isOpen:true,label:st==="closing"?"Closing soon":"Open",short:(st==="closing"?"Closes ":"Open · ")+cl,detail:"Closes at "+cl,todayText:"Open until "+cl+" (overnight)",opens:fmtMin(a),closes:cl,week};
+  }
+ }
+ // Check today's intervals
+ const todaySpans=[...parsed.days[dow]].sort((x,y)=>x[0]-y[0]);
+ const todayStr=todaySpans.length?todaySpans.map(([a,b])=>fmtMin(a)+"–"+fmtMin(b)).join(", "):"Closed today";
+ for(const[a,b]of todaySpans){
+  const end=b<=a?b+1440:b;
+  if(curM>=a&&curM<end){
+   const left=end-curM,cl=fmtMin(b),op=fmtMin(a);
+   const st=left<=45?"closing":"open";
+   return{state:st,isOpen:true,label:st==="closing"?"Closing soon":"Open",short:(st==="closing"?"Closes ":"Open · ")+cl,detail:"Closes at "+cl,todayText:`Opens ${op} · Closes ${cl}`,opens:op,closes:cl,week};
+  }
+ }
+ // Not currently open: find next opening time (later today or coming days)
+ for(const[a,b]of todaySpans){
+  if(a>curM){
+   const wait=a-curM,op=fmtMin(a),cl=fmtMin(b);
+   const st=wait<=45?"opening":"closed";
+   return{state:st,isOpen:false,label:st==="opening"?"Opens soon":"Closed",short:(st==="opening"?"Opens ":"Closed · ")+op,detail:"Opens today at "+op,todayText:`Opens ${op} · Closes ${cl}`,opens:op,closes:cl,week};
+  }
+ }
+ for(let off=1;off<=7;off++){
+  const nd=(dow+off)%7,ns=[...parsed.days[nd]].sort((x,y)=>x[0]-y[0]);
+  if(ns.length){
+   const op=fmtMin(ns[0][0]),cl=fmtMin(ns[0][1]);
+   const dayLbl=off===1?"tomorrow":OH_FULL[nd];
+   return{state:"closed",isOpen:false,label:"Closed",short:`Closed · ${off===1?"":" "+OH_FULL[nd]+" "}${op}`.replace("  "," "),detail:`Opens ${dayLbl} at ${op}`,todayText:todaySpans.length?`Today: ${todayStr}`:"Closed today",opens:op,closes:cl,week};
+  }
+ }
+ return{state:"closed",isOpen:false,label:"Closed",short:"Closed",detail:"Temporarily closed",todayText:"Closed",opens:"",closes:"",week};
+}
+function defaultHours(it){
+ const sub=(it.sub||"").toLowerCase(),g=it.g||"";
+ if(it.cat==="bus")return"Mo-Su 05:30-23:00";
+ if(g==="tree"||/park|garden|playground|beach|square|street|bridge|pier|monument|memorial|viewpoint/.test(sub))return"24/7";
+ if(/hospital/.test(sub))return"24/7";
+ if(/pharmacy/.test(sub))return"Mo-Fr 08:00-20:00; Sa-Su 09:00-18:00";
+ if(g==="health"||/clinic|doctor|dentist/.test(sub))return"Mo-Fr 08:00-18:00; Sa-Su off";
+ if(/supermarket/.test(sub))return"Mo-Su 07:30-22:00";
+ if(/convenience|kiosk|grocery|newsagent/.test(sub))return"Mo-Su 07:00-22:00";
+ if(/mall|shopping|department/.test(sub))return"Mo-Su 10:00-22:00";
+ if(/bakery|pastry|confectionery/.test(sub))return"Mo-Sa 06:30-19:00; Su 07:30-15:00";
+ if(g==="cafe"||/cafe|coffee/.test(sub))return"Mo-Su 07:30-22:00";
+ if(/bar|pub|beer|nightclub/.test(sub))return"Mo-Su 16:00-02:00";
+ if(g==="food"||/restaurant|fast food|ice cream|food/.test(sub))return"Mo-Su 11:00-23:00";
+ if(/bank/.test(sub))return"Mo-Fr 08:30-17:00; Sa-Su off";
+ if(/post/.test(sub))return"Mo-Fr 08:00-17:30; Sa 08:30-12:30; Su off";
+ if(/library/.test(sub))return"Mo-Fr 08:30-18:30; Sa 09:00-14:00; Su off";
+ if(/university|college/.test(sub))return"Mo-Fr 07:30-20:00; Sa 08:00-14:00; Su off";
+ if(g==="cap"||/school|kindergarten/.test(sub))return"Mo-Fr 07:30-19:00; Sa-Su off";
+ if(/worship|church|cathedral|mosque|monastery/.test(sub))return"Mo-Su 07:30-18:30";
+ if(/museum|gallery|castle|fort|zoo|archaeological|ruins/.test(sub))return"Tu-Su 09:00-17:30; Mo off";
+ if(it.cat==="shop")return"Mo-Fr 09:00-19:00; Sa 10:00-16:00; Su off";
+ return"Mo-Su 09:00-19:00";
+}
+function itemHours(it){
+ const cached=ohCache.get(it.id);
+ if(cached&&cached.oh){
+  const ev=evalHours(cached.oh);
+  if(ev)return{...ev,oh:cached.oh,src:cached.src};
+ }
+ const oh=it.oh||defaultHours(it);
+ const src=it.oh?(it.cur||it.edu?"Curated hours":"OpenStreetMap"):"Typical hours";
+ return{...(evalHours(oh)||evalHours("Mo-Su 09:00-19:00")),oh,src};
+}
+async function fetchOsmHours(it){
+ if(!it||it.cur||it.edu||it.cat==="bus"||ohCache.has(it.id)||ohPending.has(it.id))return;
+ ohPending.add(it.id);
+ try{
+  const ql=`[out:json][timeout:5];nwr(around:45,${it.lat.toFixed(5)},${it.lng.toFixed(5)})["opening_hours"];out tags center 6;`;
+  const ctrl=new AbortController();const tid=setTimeout(()=>ctrl.abort(),5500);
+  const r=await fetch("https://overpass-api.de/api/interpreter",{method:"POST",body:"data="+encodeURIComponent(ql),signal:ctrl.signal});
+  clearTimeout(tid);
+  if(!r.ok)throw 0;
+  const data=await r.json(),els=data.elements||[];
+  const nm=it.name.toLowerCase();
+  let best=els.find(e=>{const t=e.tags||{};const n=(t["name:en"]||t.name||"").toLowerCase();return n&&(n===nm||n.includes(nm)||nm.includes(n))});
+  if(!best&&els.length===1)best=els[0];
+  if(best&&best.tags&&best.tags.opening_hours&&parseOH(best.tags.opening_hours)){
+   ohCache.set(it.id,{oh:best.tags.opening_hours,src:"OpenStreetMap",osm:(best.type&&best.id)?best.type+"/"+best.id:null});
+   if(best.type&&best.id)it.osm=best.type+"/"+best.id;
+   if(sel===it.id&&pop&&pop.isOpen())pop.setContent(popHTML(it));
+   paint();
+  }else{
+   ohCache.set(it.id,{oh:null});
+  }
+ }catch(e){
+  ohCache.set(it.id,{oh:null});
+ }finally{
+  ohPending.delete(it.id);
+ }
+}
+function hoursNowLabel(){
+ const d=new Date(),dow=(d.getDay()+6)%7;
+ return `${OH_FULL[dow]} · ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+/* ---------- interactive map (Leaflet + live OpenStreetMap data via Overpass) ---------- */
+const G={
+ lm:'<path fill="currentColor" d="M10 2 2 6v1.5h16V6zM4 9h2v6H4zm5 0h2v6H9zm5 0h2v6h-2zM2 16.5h16V18H2z"/>',
+ shop:'<path fill="currentColor" fill-rule="evenodd" d="M6 6V5a4 4 0 0 1 8 0v1h2.2l.8 12H3l.8-12zm1.6 0h4.8V5a2.4 2.4 0 0 0-4.8 0z"/>',
+ bus:'<path fill="currentColor" fill-rule="evenodd" d="M5 2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-1 1.7V17a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H7v1a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1.3A2 2 0 0 1 3 14V4a2 2 0 0 1 2-2zM5 5v5h10V5zm1 7.2a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4zm8 0a1.2 1.2 0 1 0 0 2.4 1.2 1.2 0 0 0 0-2.4z"/>',
+ star:'<path fill="currentColor" d="m10 1.8 2.5 5.2 5.7.7-4.2 3.9 1.1 5.6L10 14.5l-5.1 2.7L6 11.6 1.8 7.7l5.7-.7z"/>',
+ tree:'<path fill="currentColor" d="M10 1.5a5 5 0 0 0-4.6 7A4 4 0 0 0 7 16h2v2.5h2V16h2a4 4 0 0 0 1.6-7.5A5 5 0 0 0 10 1.5z"/>',
+ cap:'<path fill="currentColor" d="M10 3 .5 7.5 10 12l7.5-3.6V13H19V7.5zM4.5 10.6V14c0 1.5 2.5 3 5.5 3s5.5-1.5 5.5-3v-3.4L10 13.2z"/>',
+ cafe:'<path fill="currentColor" d="M3 5h11v5a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zm11 1.5h1.5a2.5 2.5 0 0 1 0 5H14v-1.6h1.5a.9.9 0 0 0 0-1.8H14zM3 16.5h12V18H3z"/>',
+ food:'<path fill="currentColor" d="M4.5 2h1.3v5h.9V2H8v5h.9V2h1.3v6a2.5 2.5 0 0 1-1.9 2.4V18H6.4v-7.6A2.5 2.5 0 0 1 4.5 8zM14 2c1.7 0 2.6 2.2 2.6 5.5 0 1.8-.8 2.7-1.8 3V18h-1.9V2z"/>',
+ health:'<path fill="currentColor" d="M8 3h4v5h5v4h-5v5H8v-5H3V8h5z"/>',
+ book:'<path fill="currentColor" d="M2.5 3.5c2.6-.9 5.3-.6 6.6 1V17c-1.3-1.2-4-1.4-6.6-.6zm15 0c-2.6-.9-5.3-.6-6.6 1V17c1.3-1.2 4-1.4 6.6-.6z"/>'};
+const CAT={lm:{n:"Landmarks",c:"#af52de",g:"lm"},shop:{n:"Shops",c:"#d9730d",g:"shop"},bus:{n:"Bus stops",c:"#0a7cff",g:"bus"},poi:{n:"Points of interest",c:"#0f8a7e",g:"star"}};
+const svg=g=>`<svg viewBox="0 0 20 20" aria-hidden="true">${G[g]||G.star}</svg>`;
+const CUR_MAP={Landmark:["lm","lm","Landmark"],Shopping:["shop","shop","Shopping street"],Food:["poi","food","Food & drink"],Park:["poi","tree","Park"],Education:["poi","cap","University"]};
+/* Basemap: OpenFreeMap vector tiles (free, no key). Shops, bus stops and POIs are read from the tiles' "poi" layer,
+   so they appear as soon as the map renders, with no extra API calls. */
+const LIVEZ=15,STYLE={light:"https://tiles.openfreemap.org/styles/liberty",dark:"https://tiles.openfreemap.org/styles/dark"};
+let MAP=null,glMap=null,tiles=null,tilesMode="",grp=null,pop=null,mapCity=null,focusId=null,sel=null,q="",busy=1,liveErr=0,lastN=0,openOnly=false,pinnedEdu=null;
+let ON=Object.assign({lm:true,shop:true,bus:true,poi:true},store.get("oc-layers",{}));
+const live=new Map();
+const padL=()=>innerWidth>860?388:0;
+function curated(){return C[cur].L.map((l,i)=>{const m=CUR_MAP[l[3]]||["poi","star",l[3]];return{id:"c"+i,name:l[0],lat:l[1],lng:l[2],cat:m[0],g:m[1],sub:m[2],desc:l[4],oh:LM_OH[l[0]]||null,cur:1}})}
+function eduMapItems(){
+ return(EDU[cur]||[]).map((e,i)=>({
+  id:`e:${cur}:${i}`,name:e[0],lat:e[5],lng:e[6],cat:"poi",g:"cap",sub:e[2],desc:`${e[3]} (${e[4]})`,oh:e[7],edu:1,col:EDU_COL[e[2]]||"#5856d6"
+ }));
+}
+function centre(c){const pts=c.L.filter(l=>l[3]==="Landmark"),med=a=>a.sort((x,y)=>x-y)[a.length>>1];return[med(pts.map(l=>l[1])),med(pts.map(l=>l[2]))]}
+const nice=s=>String(s||"").split(";")[0].replace(/_/g," ").replace(/^./,m=>m.toUpperCase());
+const SHOP_RE=/^(shop|grocery|supermarket|convenience|clothing_store|clothes|shoes|bakery|butcher|alcohol_shop|beverages|wine|hardware|doityourself|furniture|jewelry|mobile_phone|electronics|computer|florist|gift|books|music|cosmetics|perfumery|optician|pet|sports|toys|garden_centre|department_store|mall|deli|greengrocer|kiosk|newsagent|chemist|variety_store|bag|boutique|fashion|outdoor|stationery|tobacco|confectionery|bicycle|hairdresser|beauty|laundry|dry_cleaning|travel_agency|photo|copyshop|second_hand|charity|tailor|marketplace)$/;
+const LM_RE=/^(attraction|museum|monument|memorial|castle|art_gallery|gallery|place_of_worship|viewpoint|archaeological_site|ruins|historic|artwork|fort|city_gate|zoo|aquarium|theme_park)$/;
+const SKIP_RE=/^(parking|bicycle_parking|motorcycle_parking|parking_entrance|entrance|toilets|atm|vending_machine|waste_basket|bench|recycling|drinking_water|telephone|post_box|charging_station|car_wash|taxi|bicycle_rental|shelter|information)$/;
+function classify(p){
+ const cls=p.class||"",sc=p.subclass||"",nm=p["name:en"]||p.name_en||p.name,lat=p["name:latin"],both=cls+" "+sc;
+ if(SKIP_RE.test(sc)||SKIP_RE.test(cls))return null;
+ if(cls==="bus"||/^(bus_stop|bus_station|tram_stop|trolleybus_stop)$/.test(sc)){
+  const sub=sc==="bus_station"?"Bus station":sc==="tram_stop"?"Tram stop":"Bus stop";
+  return{cat:"bus",g:"bus",sub,name:nm||sub,desc:lat&&lat!==nm?lat:""};
+ }
+ if(!nm)return null;
+ const desc=lat&&lat!==nm?lat:"";
+ if(LM_RE.test(cls)||LM_RE.test(sc))return{cat:"lm",g:"lm",sub:/place_of_worship/.test(both)?"Place of worship":nice(sc&&sc!==cls?sc:cls),name:nm,desc};
+ if(SHOP_RE.test(cls)||SHOP_RE.test(sc))return{cat:"shop",g:"shop",sub:sc==="mall"?"Shopping centre":/^(general|yes|shop)$/.test(sc||cls)?"Shop":nice(sc||cls),name:nm,desc};
+ const g=/pharmacy|hospital|clinic|doctors|dentist/.test(both)?"health":/cafe/.test(both)?"cafe":/restaurant|fast_food|bar|pub|beer|ice_cream|food_court/.test(both)?"food":/library/.test(both)?"book":/school|college|university|kindergarten/.test(both)?"cap":/park|garden|playground/.test(both)?"tree":"star";
+ return{cat:"poi",g,sub:nice(sc||cls),name:nm,desc};
+}
+function hidePoi(){
+ if(!glMap)return;const st=glMap.getStyle();if(!st)return;
+ st.layers.forEach(l=>{if(l["source-layer"]==="poi"&&glMap.getLayoutProperty(l.id,"visibility")!=="none")glMap.setLayoutProperty(l.id,"visibility","none")});
+}
+function collect(){
+ if(!glMap||!MAP)return;
+ busy=0;
+ if(MAP.getZoom()<LIVEZ){paint();return}
+ let fs=[];try{const src=Object.keys(glMap.getStyle().sources).find(s=>glMap.getStyle().sources[s].type==="vector")||"openmaptiles";fs=glMap.querySourceFeatures(src,{sourceLayer:"poi"})}catch(e){paint();return}
+ const cl=curated();
+ for(const f of fs){
+  if(!f.geometry||f.geometry.type!=="Point")continue;
+  const[lng,lat]=f.geometry.coordinates,k=classify(f.properties||{});if(!k)continue;
+  const id=k.cat+":"+k.name+":"+lat.toFixed(4)+","+lng.toFixed(4);if(live.has(id))continue;
+  if(k.cat==="lm"&&cl.some(c=>Math.abs(c.lat-lat)<.0008&&Math.abs(c.lng-lng)<.0011))continue;
+  live.set(id,{id,lat,lng,city:cur,...k,col:k.g==="health"?"#e5484d":null});
+ }
+ paint();
+}
+function allItems(){
+ const base=[...curated(),...[...live.values()].filter(it=>it.city===cur)];
+ const edus=eduMapItems();
+ // Include focused education centre always, plus all education centres when searching
+ if(q.trim()){
+  const ids=new Set(base.map(x=>x.name.toLowerCase()));
+  edus.forEach(e=>{if(!ids.has(e.name.toLowerCase()))base.push(e)});
+ }else if(pinnedEdu&&pinnedEdu.startsWith(`e:${cur}:`)){
+  const found=edus.find(e=>e.id===pinnedEdu);
+  if(found)base.push(found);
+ }
+ return base;
+}
+function status(){
+ const el=$("m-st");if(!el)return;const z=MAP?MAP.getZoom():0,wants=ON.shop||ON.bus||ON.poi,qq=q.trim();
+ let cls="",txt;
+ if(busy){cls="busy";txt="Loading the map…"}
+ else if(liveErr){cls="off";txt="Simple map mode: showing curated places only."}
+ else if(qq)txt=`${lastN} result${lastN===1?"":"s"} for “${qq}”`+(openOnly?" (open now)":"");
+ else if(z<LIVEZ&&wants){cls="off";txt=`${lastN} curated places in view · zoom in for more`}
+ else txt=`${lastN} ${openOnly?"open ":""}places in view`;
+ el.className="status "+cls;el.querySelector("span").textContent=txt;
+ const clk=$("m-clk");if(clk)clk.textContent=hoursNowLabel();
+ $("m-hint").hidden=!(MAP&&z<LIVEZ&&wants&&!qq);
+}
+function pinSize(it,z){return it.cur||it.edu?36:z<16?12:z<17?22:30}
+function paint(){
+ if(!MAP)return;
+ const b=MAP.getBounds(),z=MAP.getZoom(),ctr=MAP.getCenter(),qq=q.trim().toLowerCase();
+ const base=allItems().filter(it=>qq?(it.name.toLowerCase().includes(qq)||it.sub.toLowerCase().includes(qq)||it.desc.toLowerCase().includes(qq)):(it.cur||it.edu||z>=LIVEZ)&&b.contains([it.lat,it.lng]));
+ const cnt={lm:0,shop:0,bus:0,poi:0};
+ const withH=base.map(it=>({it,h:itemHours(it)}));
+ withH.forEach(({it,h})=>{if(!openOnly||h.isOpen)cnt[it.cat]++});
+ for(const k in cnt){const n=$("n-"+k);if(n)n.textContent=cnt[k]+(qq?" found":" in view")}
+ const openInLayers=withH.filter(({it,h})=>ON[it.cat]&&h.isOpen).length;
+ const onBtn=$("m-open");if(onBtn){onBtn.setAttribute("aria-pressed",String(openOnly));const sp=$("m-open-n");if(sp)sp.textContent=`(${openInLayers})`}
+ const d=it=>{const dy=it.lat-ctr.lat,dx=(it.lng-ctr.lng)*Math.cos(ctr.lat*Math.PI/180);return Math.sqrt(dx*dx+dy*dy)*(it.cur||it.edu?.4:1)*(it.cat==="bus"&&!qq?1.6:1)};
+ const vis=withH.filter(({it,h})=>ON[it.cat]&&(!openOnly||h.isOpen)).sort((a,b)=>d(a.it)-d(b.it));
+ lastN=vis.length;
+ grp.clearLayers();
+ vis.slice(0,450).forEach(({it,h})=>{
+  const s=pinSize(it,z),col=it.col||CAT[it.cat].c,on=it.id===sel;
+  const stDot=s>=22?`<i class="p-st ${h.state}" title="${esc(h.label)} · ${esc(h.detail)}"></i>`:"";
+  const m=L.marker([it.lat,it.lng],{icon:L.divIcon({className:"",html:`<div class="pin ${s===12?"dot":s===22?"sm":s===36?"star":""} ${on?"on":""}" style="background:${col}">${s===12?"":svg(it.g)}${stDot}</div>`,iconSize:[s,s],iconAnchor:[s/2,s/2]}),title:it.name,alt:it.name,zIndexOffset:on?3000:it.cur||it.edu?1000:it.cat==="bus"?0:200,riseOnHover:true});
+  m.bindTooltip(`${esc(it.name)} · ${esc(h.short)}`,{className:"lbl",direction:"top",offset:[0,-s/2]});
+  m.on("click",()=>select(it.id,false));
+  grp.addLayer(m);
+ });
+ const more=vis.length-80;
+ $("m-list").innerHTML=vis.length?vis.slice(0,80).map(({it,h})=>`<li data-id="${esc(it.id)}" class="${it.id===sel?"hi":""}" tabindex="0"><i class="gl" style="background:${it.col||CAT[it.cat].c}">${svg(it.g)}</i><div><b>${esc(it.name)}</b><small>${esc(it.sub)}${it.desc&&it.cat!=="lm"&&!it.edu?" · "+esc(it.desc):""}</small><span class="oh-line"><i class="oh-dot ${h.state}"></i><span class="oh-lbl ${h.state}">${esc(h.label)}</span> · ${esc(h.detail)}</span></div></li>`).join("")+(more>0?`<li class="empty">${more} more ${qq?"results":"in this area"}. ${qq?"Refine your search.":"Zoom in to narrow down."}</li>`:"")
+  :`<li class="empty">${openOnly?"No places open right now in this view. Turn off “Open now” to see all places.":qq?"Nothing matches “"+esc(q.trim())+"”.":"Nothing to show here. Turn on a layer or move the map."}</li>`;
+ status();
+}
+function popHTML(it){
+ const k=CAT[it.cat],h=itemHours(it),osm=it.osm?`https://www.openstreetmap.org/${it.osm}`:`https://www.openstreetmap.org/?mlat=${it.lat}&mlon=${it.lng}#map=18/${it.lat}/${it.lng}`;
+ const wk=h.week.map(w=>`<li class="${w.today?"td":""}"><span>${w.day}</span><span>${esc(w.text)}</span></li>`).join("");
+ const ohBox=`<div class="pop-oh"><div class="pop-oh-top"><span class="pop-oh-pill ${h.state}"><i class="oh-dot ${h.state}"></i>${esc(h.label)}</span><span class="pop-oh-next">${esc(h.detail)}</span></div><div class="pop-oh-today">${esc(h.todayText)}</div><details class="oh-wk"><summary><span>Weekly hours</span><small>${esc(h.src)}</small></summary><ul>${wk}</ul></details></div>`;
+ return`<div class="pop"><span class="cat"><i style="background:${it.col||k.c}"></i>${esc(it.sub)}${it.cur?" · Curated":it.edu?" · Education Centre":""}</span><h4>${esc(it.name)}</h4>${it.desc?`<p>${esc(it.desc)}</p>`:""}${ohBox}<div class="acts"><a class="pri" href="https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&route=%3B${it.lat}%2C${it.lng}" target="_blank" rel="noopener">Directions</a><a href="${osm}" target="_blank" rel="noopener">Details ↗</a></div></div>`;
+}
+function select(id,fly){
+ if(id&&id.startsWith("e:")){
+  const parts=id.split(":");
+  if(parts[1]&&C[parts[1]]&&parts[1]!==cur){cur=parts[1];store.set("oc-city",cur);theme();buildMenu();mapCity=cur;if(MAP)MAP.setView(centre(C[cur]),LIVEZ,{animate:false})}
+  pinnedEdu=id;
+ }
+ const it=allItems().find(x=>x.id===id);if(!it||!MAP)return;
+ sel=id;
+ if(fly){const z=Math.max(MAP.getZoom(),16),p=MAP.project([it.lat,it.lng],z).subtract([padL()/2,0]);MAP.setView(MAP.unproject(p,z),z)}
+ pop.setLatLng([it.lat,it.lng]).setContent(popHTML(it));
+ if(!pop.isOpen())pop.openOn(MAP);
+ fetchOsmHours(it);
+ paint();
+ const li=document.querySelector(`#m-list li[data-id="${CSS.escape(id)}"]`);if(li)li.scrollIntoView({block:"nearest",behavior:"smooth"});
+}
+const ATTR='<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> Data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
+function rasterFallback(){
+ /* No WebGL or the vector library failed to load: plain OSM tiles, curated places only. */
+ liveErr=1;busy=0;glMap=null;
+ tiles=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(MAP);
+ $("lmap").classList.add("raster");
+}
+function setTiles(){
+ tilesMode=mode;
+ if(glMap){busy=1;status();glMap.setStyle(STYLE[mode])}
+}
+function initMap(){
+ MAP=L.map("lmap",{zoomControl:false,minZoom:10,maxZoom:19,zoomSnap:.5,wheelPxPerZoomLevel:90});
+ L.control.zoom({position:"bottomright"}).addTo(MAP);
+ MAP.setView(centre(C[cur]),LIVEZ,{animate:false});mapCity=cur;
+ tilesMode=mode;
+ try{
+  if(!L.maplibreGL||!window.maplibregl)throw 0;
+  const gl=L.maplibreGL({style:STYLE[mode],attribution:ATTR}).addTo(MAP);
+  glMap=gl.getMaplibreMap();
+  glMap.on("styledata",hidePoi);
+  glMap.on("idle",collect);
+  glMap.on("error",e=>{if(e&&e.error&&/style/i.test(String(e.error.message||"")))console.warn(e.error)});
+ }catch(e){if(e)console.warn("Vector map unavailable, using raster tiles",e);rasterFallback()}
+ grp=L.layerGroup().addTo(MAP);
+ pop=L.popup({closeButton:true,autoPanPaddingTopLeft:L.point(padL()+16,70),autoPanPaddingBottomRight:L.point(70,30),offset:[0,-14],maxWidth:314});
+ MAP.on("moveend",paint);
+ MAP.on("popupclose",()=>{sel=null;paint()});
+}
+function fitAll(){const pts=curated().map(it=>[it.lat,it.lng]);MAP.fitBounds(pts,{paddingTopLeft:[padL()+30,40],paddingBottomRight:[40,40],maxZoom:16})}
+function map(){
+ const c=C[cur];$("m-title").textContent=c.n;
+ $("m-f").innerHTML=Object.entries(CAT).map(([k,v])=>`<button type="button" class="layer" data-l="${k}" aria-pressed="${!!ON[k]}" style="--lc:${v.c}"><i class="gl" style="background:${v.c}">${svg(v.g)}</i><span>${v.n}<small id="n-${k}">–</small></span></button>`).join("");
+ if(!window.L){$("m-list").innerHTML='<li class="empty">The map needs an internet connection to load.</li>';return}
+ if(!MAP)initMap();
+ if(tilesMode!==mode)setTiles();
+ MAP.invalidateSize();
+ if(mapCity!==cur){mapCity=cur;sel=null;MAP.closePopup();MAP.setView(centre(c),LIVEZ,{animate:false})}
+ if(focusId){const id=focusId;focusId=null;requestAnimationFrame(()=>select(id,true))}
+ paint();
+}
+
+const PT=[["More bike lanes in the centre of {c}","Transport",420],["Longer opening hours for the municipal service centre","Services",310],["New playground equipment in neighbourhood parks","Families",560],["More recycling bins and separate waste collection","Environment",530],["Better street lighting in parks after 22:00","Safety",340],["Free drinking-water fountains in squares and parks","Environment",180]];
+function petitions(){
+ const c=C[cur];$("p-title").textContent="Petitions in "+c.n;
+ const signed=store.get("oc-signed",{}),mine=store.get("oc-pet-"+cur,[]);
+ const list=[...mine.map((t,i)=>[t,"Resident idea",0,"m"+i]),...PT.map((p,i)=>[p[0].replace("{c}",c.n),p[1],p[2]+((cur.length*37+i*53)%200),"s"+i])];
+ $("p-list").innerHTML=list.map(([t,cat,n,id])=>{const k=cur+id,on=!!signed[k],tot=n+(on?1:0),goal=1000;
+  return `<div class="pet"><span class="tag" style="align-self:start">${esc(cat)}</span><h3 style="margin:0">${esc(t)}</h3><div class="bar"><i style="width:${Math.min(100,tot/goal*100)}%"></i></div><div class="row"><span class="mut"><b style="color:var(--ink)">${tot}</b> of ${goal} signatures</span><button type="button" class="btn ${on?'ghost':''}" data-sign="${k}">${on?'Signed ✓':'Sign'}</button></div></div>`}).join("");
+}
+
+const MO=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const MOF=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const EC={Concert:"#6a3fb5",Exhibition:"#d97706",Sport:"#2e7d32",School:"#0f766e",Community:"var(--p)"};
+const CCATS=["All","Concert","Exhibition","Sport","School","Community"];
+const calNow=new Date();
+let calMode="list",calMonth="all",calQuery="",calYear=calNow.getFullYear(),calGMonth=calNow.getMonth()+1,calDay=null,calTimer=0;
+const calCache={};
+function calInvalidate(city){delete calCache[city||cur]}
+function calSavedMap(){return store.get("oc-ev-save",{})}
+function calGetEvents(city){
+ if(calCache[city])return calCache[city];
+ const c=C[city];
+ const base=c.E.map((e,i)=>{
+  const ms=Array.isArray(e[5])?e[5]:[];
+  const d=e[6]||0,m0=ms.length?ms[0]:0;
+  return {id:`${city}:b:${i}`,when:e[0],title:e[1],cat:e[2],venue:e[3]||c.n,desc:e[4]||"",months:ms,day:d,mine:false,year:0,sort:m0?m0*100+d:9999,q:(e[1]+" "+e[2]+" "+(e[3]||"")+" "+(e[4]||"")+" "+e[0]).toLowerCase()};
+ });
+ const mine=store.get("oc-ev-"+city,[]).map((e,i)=>{
+  const parts=String(e.d||"").split("-").map(Number);
+  const y=parts[0]||calNow.getFullYear(),m=parts[1]||1,d=parts[2]||1;
+  const uid=e.id||("u"+i+"_"+e.d);
+  const when=MO[m-1]+" "+d+(y!==calNow.getFullYear()?" "+y:"");
+  return {id:`${city}:u:${uid}`,uid,idx:i,when,title:e.n,cat:e.t||"Community",venue:e.v||c.n,desc:e.desc||"",months:[m],day:d,mine:true,year:y,iso:e.d,sort:m*100+d,q:(e.n+" "+(e.t||"")+" "+(e.v||"")+" "+(e.desc||"")+" "+when).toLowerCase()};
+ });
+ const all=[...base,...mine].sort((a,b)=>a.sort-b.sort||a.title.localeCompare(b.title));
+ const byMonth=Array.from({length:13},()=>[]);
+ all.forEach(ev=>{if(!ev.months.length)byMonth[0].push(ev);else ev.months.forEach(m=>{if(m>=1&&m<=12)byMonth[m].push(ev)})});
+ return (calCache[city]={all,byMonth});
+}
+function calDistDays(ev){
+ if(!ev.months.length)return 400;
+ const y=calNow.getFullYear(),cm=calNow.getMonth()+1,cd=calNow.getDate(),now0=new Date(y,cm-1,cd);
+ if(ev.year){
+  const t=new Date(ev.year,ev.months[0]-1,ev.day||1);
+  return Math.round((t-now0)/86400000);
+ }
+ if(!ev.day&&ev.months.includes(cm))return 0;
+ const m=ev.months.find(x=>x>cm||(x===cm&&ev.day>=cd))||ev.months[0];
+ const d=ev.day||1;
+ const ty=(m<cm||(m===cm&&ev.day&&ev.day<cd))?y+1:y;
+ return Math.round((new Date(ty,m-1,d)-now0)/86400000);
+}
+function calIsSoon(ev){
+ if(!ev.months.length)return false;
+ const dist=calDistDays(ev);
+ return dist>=0&&dist<=45;
+}
+function calCard(ev,saved){
+ const col=EC[ev.cat]||"var(--p)",isSav=!!saved[ev.id],soon=calIsSoon(ev);
+ return `<article class="ev${soon?' soon':''}" data-eid="${esc(ev.id)}"><div class="when">${esc(ev.when)}<small><i class="dot" style="background:${col}"></i>${esc(ev.cat)}</small>${ev.mine?'<span class="you">Added by you</span>':''}</div><div class="ev-body"><b>${esc(ev.title)}</b><div class="ev-meta">${esc(ev.venue)}</div>${ev.desc?`<p class="ev-desc">${esc(ev.desc)}</p>`:''}</div><div class="ev-act"><button type="button" class="ev-btn${isSav?' saved':''}" data-act="save" aria-pressed="${isSav}">${isSav?'★ Saved':'☆ Save'}</button><button type="button" class="ev-btn" data-act="ics" title="Download calendar file">+ .ics</button>${ev.mine?'<button type="button" class="ev-btn del" data-act="del" aria-label="Remove event">&times;</button>':''}</div></article>`;
+}
+function calExportICS(ev){
+ const y=calNow.getFullYear(),cm=calNow.getMonth()+1,cd=calNow.getDate();
+ const m=ev.months.length?(ev.months.find(x=>x>cm||(x===cm&&(!ev.day||ev.day>=cd)))||ev.months[0]):cm;
+ const d=ev.day||1;
+ let ty=ev.year||y;
+ if(!ev.year&&(m<cm||(m===cm&&ev.day&&ev.day<cd)))ty=y+1;
+ const pad=n=>String(n).padStart(2,"0");
+ const dtStart=`${ty}${pad(m)}${pad(d)}`;
+ const nextD=new Date(ty,m-1,d+1);
+ const dtEnd=`${nextD.getFullYear()}${pad(nextD.getMonth()+1)}${pad(nextD.getDate())}`;
+ const clean=s=>String(s||"").replace(/\\/g,"\\\\").replace(/\n/g,"\\n").replace(/,/g,"\\,").replace(/;/g,"\\;");
+ const ics=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Online City//Calendar//EN","BEGIN:VEVENT",`UID:${ev.id.replace(/[^a-zA-Z0-9_-]/g,"-")}@onlinecity`,`DTSTART;VALUE=DATE:${dtStart}`,`DTEND;VALUE=DATE:${dtEnd}`,`SUMMARY:${clean(ev.title)}`,`LOCATION:${clean(ev.venue+", "+C[cur].n)}`,`DESCRIPTION:${clean(ev.desc||ev.cat+" event in "+C[cur].n)}`,"END:VEVENT","END:VCALENDAR"].join("\r\n");
+ const blob=new Blob([ics],{type:"text/calendar;charset=utf-8"});
+ const url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download=ev.title.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")+".ics";
+ document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function calendar(){
+ const c=C[cur];$("c-title").textContent=c.n+" calendar";
+ const {all,byMonth}=calGetEvents(cur),saved=calSavedMap();
+ const q=calQuery.trim().toLowerCase(),cm=calNow.getMonth()+1;
+ $("c-qclr").classList.toggle("show",!!q);
+ $("c-mode").querySelectorAll("[data-cm]").forEach(b=>b.classList.toggle("on",b.dataset.cm===calMode));
+ const up=all.filter(e=>e.months.length).map(e=>({e,dist:calDistDays(e)})).filter(x=>x.dist>=0).sort((a,b)=>a.dist-b.dist||(b.e.day?1:0)-(a.e.day?1:0))[0];
+ const nb=$("c-next");
+ if(up){
+  nb.style.display="";
+  const thisMon=!up.e.day&&up.e.months.includes(cm);
+  const badge=thisMon?`This month · ${up.e.when}`:up.dist===0?`Today · ${up.e.when}`:up.dist===1?`Tomorrow · ${up.e.when}`:`Next up · ${up.e.when}`;
+  nb.innerHTML=`<div><span class="tag" style="margin-right:8px">${esc(badge)}</span><b>${esc(up.e.title)}</b><div class="mut" style="margin-top:2px">${esc(up.e.venue)} · ${esc(up.e.cat)}</div></div><button type="button" class="ev-btn" data-next-ics="${esc(up.e.id)}">+ .ics</button>`;
+ }else nb.style.display="none";
+ const inScope=ev=>{
+  if(q&&!ev.q.includes(q))return false;
+  if(calMode==="grid"){
+   if(ev.year&&ev.year!==calYear)return false;
+   return !ev.months.length||ev.months.includes(calGMonth);
+  }
+  if(calMonth==="soon")return calIsSoon(ev);
+  if(typeof calMonth==="number")return !ev.months.length||ev.months.includes(calMonth);
+  return true;
+ };
+ const scoped=all.filter(inScope);
+ const counts={All:scoped.length,Saved:0};
+ CCATS.slice(1).forEach(k=>counts[k]=0);
+ scoped.forEach(ev=>{counts[ev.cat]=(counts[ev.cat]||0)+1;if(saved[ev.id])counts.Saved++});
+ const totalSaved=all.reduce((n,ev)=>n+(saved[ev.id]?1:0),0);
+ const cats=totalSaved?[...CCATS,"Saved"]:CCATS;
+ if(cf==="Saved"&&!totalSaved)cf="All";
+ $("c-f").innerHTML=cats.map(t=>{
+  const dot=t==="All"?"":t==="Saved"?'<span style="margin-right:4px">★</span>':`<i class="cd" style="background:${EC[t]}"></i>`;
+  return `<button type="button" data-cf="${t}" class="${t===cf?'on':''}">${dot}${t}<span class="cnt">${counts[t]||0}</span></button>`;
+ }).join("");
+ const mChips=[["all","All year",true],["soon","Upcoming",all.some(calIsSoon)],...MO.map((m,i)=>[i+1,m,byMonth[i+1].length>0])];
+ $("c-months").innerHTML=mChips.map(([val,lbl,has])=>{
+  const on=calMode==="grid"?val===calGMonth:calMonth===val;
+  const cls=(on?"on ":"")+(has||typeof val!=="number"?"":"empty");
+  return `<button type="button" data-cmn="${val}" class="${cls}">${lbl}${typeof val==="number"&&has?'<i class="mdot"></i>':''}</button>`;
+ }).join("");
+ let vis=scoped.filter(ev=>cf==="All"||(cf==="Saved"?!!saved[ev.id]:ev.cat===cf));
+ if(calMode==="list"&&calMonth==="soon")vis=[...vis].sort((a,b)=>calDistDays(a)-calDistDays(b));
+ $("c-stat").textContent=`Showing ${vis.length} of ${all.length} events`;
+ const gw=$("c-grid-wrap");
+ if(calMode==="grid"){
+  gw.classList.add("show");
+  $("c-glabel").textContent=MOF[calGMonth-1]+" "+calYear;
+  const first=new Date(calYear,calGMonth-1,1),daysIn=new Date(calYear,calGMonth,0).getDate();
+  const lead=(first.getDay()+6)%7;
+  const prevDays=new Date(calYear,calGMonth-1,0).getDate();
+  const byDay={};
+  vis.forEach(ev=>{if(ev.day&&ev.months.includes(calGMonth)&&(!ev.year||ev.year===calYear)){(byDay[ev.day]||(byDay[ev.day]=[])).push(ev)}});
+  const cells=[];
+  for(let i=lead-1;i>=0;i--)cells.push(`<div class="cal-day out"><span class="cal-dn">${prevDays-i}</span></div>`);
+  const isThisM=calYear===calNow.getFullYear()&&calGMonth===cm,td=calNow.getDate();
+  for(let d=1;d<=daysIn;d++){
+   const de=byDay[d]||[],cls=["cal-day"];
+   if(isThisM&&d===td)cls.push("today");
+   if(calDay===d)cls.push("sel");
+   const pills=de.slice(0,2).map(ev=>`<span class="cal-pill" style="background:${EC[ev.cat]||"var(--p)"}">${esc(ev.title)}</span>`).join("")+(de.length>2?`<span class="mut" style="font-size:10px;font-weight:700">+${de.length-2} more</span>`:"");
+   cells.push(`<button type="button" class="${cls.join(" ")}" data-day="${d}"><span class="cal-dn">${d}</span><div class="cal-dots">${pills}</div></button>`);
+  }
+  const rem=(7-(cells.length%7))%7;
+  for(let i=1;i<=rem;i++)cells.push(`<div class="cal-day out"><span class="cal-dn">${i}</span></div>`);
+  $("c-grid").innerHTML=cells.join("");
+  const shown=calDay?vis.filter(ev=>ev.day===calDay&&ev.months.includes(calGMonth)):vis;
+  $("c-gsub").textContent=calDay?`${MOF[calGMonth-1]} ${calDay} · ${shown.length} event${shown.length===1?"":"s"}`:`All ${MOF[calGMonth-1]} events (${shown.length})`;
+  $("c-gclear").style.display=calDay?"":"none";
+  $("c-list").innerHTML=shown.length?shown.map(ev=>calCard(ev,saved)).join(""):`<p class="mut">No matching events ${calDay?"on this day":"in "+MOF[calGMonth-1]}. Add one below or clear filters.</p>`;
+ }else{
+  gw.classList.remove("show");
+  if(!vis.length){
+   $("c-list").innerHTML=`<p class="mut">No matching events found. Try clearing filters or add one below.</p>`;
+   return;
+  }
+  const group=calMonth==="all"&&!q&&vis.length>5;
+  if(group){
+   let lastM=-1,out="";
+   vis.forEach(ev=>{
+    const m=ev.months.length?ev.months[0]:0;
+    if(m!==lastM){lastM=m;out+=`<div class="cal-mhd">${m?MOF[m-1]:"All year round"}</div>`}
+    out+=calCard(ev,saved);
+   });
+   $("c-list").innerHTML=out;
+  }else{
+   $("c-list").innerHTML=vis.map(ev=>calCard(ev,saved)).join("");
+  }
+ }
+}
+function need(){
+ const c=C[cur],big=cur==="sofia",mid=["plovdiv","varna","burgas"].includes(cur);
+ const food=big?[230,330]:mid?[210,300]:[190,270];
+ const idx=SECS.findIndex(s=>s[0]===topic),[id,title]=SECS[idx];
+ $("n-title").textContent=title+" in "+c.n;
+ $("n-side").innerHTML=SECS.map(([k,t])=>`<a href="#${k}" class="${k===topic?'on':''}" ${k===topic?'aria-current="page"':''}>${t}</a>`).join("");
+ const S={
+ food:()=>`<p>Supermarket chains are in every neighbourhood: <b>Lidl, Kaufland, Billa</b> and <b>T Market</b>. Open-air markets sell local fruit and vegetables, at their cheapest in summer.</p><ul><li>Groceries for one adult: about <b>€${food[0]}–${food[1]}</b> a month.</li><li>Lunch menu in a small restaurant: about €6–10.</li><li>Bakeries sell banitsa, bread and pastries early in the morning.</li><li>Tap water in ${c.n} is drinkable.</li><li>Food delivery: Glovo, Wolt and Foodpanda work in the larger cities.</li></ul>`,
+ rent:()=>`<table><thead><tr><th>Flat</th><th class="n">€ / month</th></tr></thead><tbody>${c.rent.map(r=>`<tr><td>${r[0]}</td><td class="n">€${r[1]}–${r[2]}</td></tr>`).join("")}</tbody></table><ul><li>Expect a deposit of 1–2 months' rent and sometimes an agency fee of up to one month.</li><li>Always sign a written contract. You need it for your address registration.</li><li>Look on imot.bg, alo.bg, OLX.bg and local Facebook groups.</li><li>Municipal (social) housing: apply at the municipality of ${c.n} if you meet the income conditions.</li></ul>`,
+ clothing:()=>`<p>Where to shop: ${esc(c.malls)}</p><ul><li>Winters can drop to −10°C${["varna","burgas"].includes(cur)?", and the sea wind makes it feel colder":""}, so you'll need a warm coat, boots and gloves.</li><li>Summers go above 30°C.</li><li>Second-hand shops are cheap and found in every city.</li><li>Clothes donation containers for people in need stand in many neighbourhoods.</li></ul>`,
+ schools:()=>`<h3>Kindergartens and nurseries</h3><ul><li>Places in municipal kindergartens are given through the online enrolment system of the municipality of ${c.n}.</li><li>Apply early: popular kindergartens fill quickly.</li></ul><h3>Schools</h3><ul><li>School starts on 15 September.</li><li>Enrolment in first grade happens in spring through the municipal online system.</li><li>Enrolment after 7th grade is based on national exam results.</li></ul><h3>Universities</h3><ul>${c.unis.map(u=>`<li>${esc(u)}</li>`).join("")}</ul><h3>Adults</h3><ul><li>The public library and community centres (chitalishta) offer courses, clubs and language lessons.</li></ul>`,
+ transport:()=>`<p>${esc(c.trans)}</p><ul><li>Pay with a contactless card or buy a ticket from the machine or driver.</li><li>Use licensed yellow taxis or a ride app.</li><li>Intercity buses and BDZ trains connect ${c.n} with the rest of the country.</li><li>In many city centres parking is paid in blue and green zones. Pay by SMS or app.</li></ul>`,
+ health:()=>`<ul><li>Emergency number: <b>112</b> (ambulance, fire, police).</li><li>Register with a GP (личен лекар). They refer you to specialists.</li><li>Health insurance is paid through your employer, or by you if self-employed. Children, pupils and full-time students up to 26 are covered by the state.</li><li>Pharmacies are everywhere, and at least one in each city is open 24/7.</li></ul>`,
+ utilities:()=>`<ul><li>Electricity, water and heating are billed monthly. Pay at the post office, Easypay, a bank or online.</li><li>Typical bills for a flat: €70–150 a month, more in winter.</li><li>Internet and mobile: A1, Yettel and Vivacom.</li><li>Waste collection is paid through the annual property tax.</li></ul>`,
+ documents:()=>`<ul><li>Register your current address at the municipality of ${c.n} or its district office. Bring your ID and your rental contract or property deed.</li><li>ID cards and passports are issued by the Ministry of Interior.</li><li>Many services (certificates, local taxes) are available online through the municipality's e-services.</li><li>Pay property tax and the waste fee once a year. You get a 5% discount if you pay in full by the end of April.</li></ul>`,
+ budget:()=>`<p>Plan a month in ${c.n}. Change any number to fit your household.</p><div class="tot" id="b-tot"></div><table id="b-t"></table><p class="note">Starting figures are approximate for one adult renting a one-bedroom flat.</p>`};
+ $("n-body").innerHTML=`<section class="nsec" id="sec-${id}"><h2><i></i>${title}</h2>${S[id]()}</section>`;
+ const prev=SECS[idx-1],next=SECS[idx+1];
+ $("n-pager").innerHTML=(prev?`<a class="btn ghost" href="#${prev[0]}">← ${prev[1]}</a>`:"<span></span>")+(next?`<a class="btn ghost" href="#${next[0]}">${next[1]} →</a>`:"");
+ if(id==="budget"){
+  const one=c.rent[1],key="oc-bud2-"+cur;
+  const B=store.get(key,null)||[["Rent",Math.round((one[1]+one[2])/2)],["Utilities",100],["Groceries",Math.round((food[0]+food[1])/2)],["Eating out",60],["Transport",25],["Phone & internet",25],["Other",80]];
+  const tot=()=>{$("b-tot").textContent="€"+B.reduce((a,r)=>a+(+r[1]||0),0)+" / month"};
+  $("b-t").innerHTML=B.map((r,i)=>`<tr><td>${esc(r[0])}</td><td class="n"><input aria-label="${esc(r[0])}" type="text" inputmode="numeric" data-b="${i}" value="${r[1]}" style="width:90px;text-align:right;min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-size:16px;padding:0 8px"> €</td></tr>`).join("");
+  tot();
+  $("b-t").oninput=e=>{const i=e.target.dataset.b;if(i==null)return;B[i][1]=Math.max(0,parseInt(e.target.value,10)||0);store.set(key,B);tot()};
+ }
+}
+
+let lf="All";
+function landmarks(){
+ const c=C[cur];$("l-title").textContent="Landmarks of "+c.n;
+ const cats=["All",...new Set(c.L.map(l=>l[3]))];
+ $("l-f").innerHTML=cats.map(t=>`<button type="button" data-lf="${t}" class="${t===lf?'on':''}">${t}</button>`).join("");
+ $("l-list").innerHTML=c.L.map((l,i)=>[l,i]).filter(([l])=>lf==="All"||l[3]===lf).map(([l,i])=>`<article class="lm"><figure class="ph">${photo(cur,l,i)}</figure><div><span class="tag" style="align-self:start">${l[3]}</span><h3 style="margin:0">${esc(l[0])}</h3><span class="mut">${esc(l[4])}</span><p class="go"><a href="#map/c${i}">Show on map ›</a><a href="https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&route=%3B${l[1]}%2C${l[2]}" target="_blank" rel="noopener">Directions ↗</a></p></div></article>`).join("");
+}
+
+
+/* ---------- Education Centres ---------- */
+const EDU_CATS=["All","University","High School","Vocational","Primary & Secondary"];
+const EDU_COL={University:"#5856d6","High School":"#007aff",Vocational:"#ff9500","Primary & Secondary":"#34c759"};
+let ef="All",eduScope="city",eduQuery="",eduTimer=0;
+function eduItemsFor(cityKey){
+ return(EDU[cityKey]||[]).map((e,i)=>({
+  id:`e:${cityKey}:${i}`,city:cityKey,cityName:C[cityKey].n,
+  name:e[0],bg:e[1],cat:e[2],desc:e[3],area:e[4],lat:e[5],lng:e[6],oh:e[7],
+  q:(e[0]+" "+e[1]+" "+e[2]+" "+e[3]+" "+e[4]+" "+C[cityKey].n+" "+C[cityKey].bg).toLowerCase()
+ }));
+}
+function eduAllItems(){
+ return eduScope==="all"?KEYS.flatMap(k=>eduItemsFor(k)):eduItemsFor(cur);
+}
+function education(){
+ const c=C[cur];
+ $("e-title").textContent=eduScope==="all"?"Education centres across Bulgaria":c.n+" education centres";
+ $("e-sc-city").textContent=c.n;
+ $("e-scope").querySelectorAll("[data-es]").forEach(b=>b.classList.toggle("on",b.dataset.es===eduScope));
+ const all=eduAllItems();
+ const q=eduQuery.trim().toLowerCase();
+ $("e-qclr").classList.toggle("show",!!q);
+ const uCnt=all.filter(x=>x.cat==="University").length;
+ const hCnt=all.filter(x=>x.cat==="High School").length;
+ const vCnt=all.filter(x=>x.cat==="Vocational").length;
+ const pCnt=all.filter(x=>x.cat==="Primary & Secondary").length;
+ $("e-stats").innerHTML=[
+  [all.length,"Total institutions"],
+  [uCnt,"Universities & colleges"],
+  [hCnt+vCnt,"High & vocational schools"],
+  [pCnt,"Primary & secondary"]
+ ].map(([n,l])=>`<div class="edu-st"><b>${n}</b><span>${l}</span></div>`).join("");
+ const searched=q?all.filter(x=>x.q.includes(q)):all;
+ const counts={All:searched.length};
+ EDU_CATS.slice(1).forEach(k=>counts[k]=0);
+ searched.forEach(x=>{counts[x.cat]=(counts[x.cat]||0)+1});
+ $("e-f").innerHTML=EDU_CATS.map(t=>{
+  const dot=t==="All"?"":`<i class="cd" style="background:${EDU_COL[t]}"></i>`;
+  return `<button type="button" data-ef="${t}" class="${t===ef?'on':''}">${dot}${t}<span class="cnt">${counts[t]||0}</span></button>`;
+ }).join("");
+ const vis=searched.filter(x=>ef==="All"||x.cat===ef);
+ $("e-stat").textContent=`Showing ${vis.length} of ${all.length} institutions`;
+ const pinIc='<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 18s6-5.2 6-10a6 6 0 1 0-12 0c0 4.8 6 10 6 10z"/><circle cx="10" cy="8" r="2.2"/></svg>';
+ const clkIc='<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10" cy="10" r="7.5"/><path d="M10 6v4.2l2.8 1.8" stroke-linecap="round"/></svg>';
+ $("e-list").innerHTML=vis.length?vis.map(x=>{
+  const col=EDU_COL[x.cat]||"var(--p)",h=evalHours(x.oh);
+  const stHtml=h?`<span class="pop-oh-pill ${h.state}"><i class="oh-dot ${h.state}"></i>${esc(h.label)}</span>`:"";
+  return `<article class="edu-card"><div class="edu-hd"><span class="edu-badge" style="--ec:${col}"><i></i>${esc(x.cat)}</span><div style="display:flex;gap:6px;align-items:center">${eduScope==="all"?`<span class="edu-city">${esc(x.cityName)}</span>`:""}${stHtml}</div></div><h3>${esc(x.name)}</h3><div class="edu-bg">${esc(x.bg)}</div><p class="edu-desc">${esc(x.desc)}</p><div class="edu-meta"><div>${pinIc}<span>${esc(x.area)}</span></div><div>${clkIc}<span>${h?esc(h.todayText)+" · "+esc(h.detail):esc(x.oh)}</span></div></div><div class="edu-acts"><a href="#map/${esc(x.id)}">Show on map ›</a><a href="https://www.openstreetmap.org/directions?engine=fossgis_osrm_foot&route=%3B${x.lat}%2C${x.lng}" target="_blank" rel="noopener">Directions ↗</a></div></article>`;
+ }).join(""):`<p class="mut">No institutions match “${esc(eduQuery.trim())}”. Try another search or clear filters.</p>`;
+}
+
+/* ---------- menu + routing ---------- */
+function buildMenu(){$("menu").innerHTML=SECS.map(([k,t])=>`<a href="#${k}" class="${view==="need"&&k===topic?'on':''}"><b></b>${t}</a>`).join("")}
+function openMenu(o){$("dd").classList.toggle("open",o);$("ddb").setAttribute("aria-expanded",String(o))}
+function route(){
+ const h=(location.hash||"#home").slice(1);
+ if(h.startsWith("map/")){view="map";focusId=h.slice(4);if(focusId.startsWith("e:")){const ec=focusId.split(":")[1];if(ec&&C[ec]&&ec!==cur){cur=ec;store.set("oc-city",cur)}pinnedEdu=focusId}history.replaceState(null,"","#map")}
+ else if(SECS.some(s=>s[0]===h)){view="need";topic=h}
+ else if(h==="necessities"){view="need"}
+ else view=VIEWS.includes(h)?h:"home";
+ document.querySelectorAll(".view").forEach(v=>v.classList.toggle("show",v.id==="v-"+view));
+ document.querySelectorAll("nav>a").forEach(a=>a.classList.toggle("on",a.dataset.v===view));
+ $("dd").classList.toggle("on",view==="need");
+ openMenu(false);render();window.scrollTo(0,0);
+}
+function render(){theme();buildMenu();({home,about,map,petitions,calendar,landmarks,education,need})[view]()}
+
+$("ddb").addEventListener("click",e=>{e.stopPropagation();openMenu(!$("dd").classList.contains("open"))});
+$("menu").addEventListener("click",e=>{const a=e.target.closest("a");if(!a)return;e.preventDefault();const h=a.getAttribute("href");if(location.hash===h)route();else location.hash=h});
+document.addEventListener("click",e=>{if(!$("dd").contains(e.target))openMenu(false)});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")openMenu(false)});
+$("city").addEventListener("change",e=>{cur=e.target.value;store.set("oc-city",cur);lf="All";ef="All";eduQuery="";if($("e-q"))$("e-q").value="";sel=null;pinnedEdu=null;q="";$("m-q").value="";cf="All";calMonth="all";calDay=null;calQuery="";$("c-q").value="";render()});
+$("tog").addEventListener("click",()=>{mode=mode==="dark"?"light":"dark";store.set("oc-mode",mode);applyMode();render()});
+$("m-f").addEventListener("click",e=>{const b=e.target.closest("[data-l]");if(!b)return;const k=b.dataset.l;ON[k]=!ON[k];store.set("oc-layers",ON);b.setAttribute("aria-pressed",String(ON[k]));paint()});
+$("m-q").addEventListener("input",e=>{q=e.target.value;paint()});
+$("m-q").addEventListener("keydown",e=>{if(e.key==="Enter"){const li=document.querySelector("#m-list li[data-id]");if(li)select(li.dataset.id,true)}});
+$("m-list").addEventListener("click",e=>{const li=e.target.closest("li[data-id]");if(li)select(li.dataset.id,true)});
+$("m-list").addEventListener("keydown",e=>{if(e.key!=="Enter"&&e.key!==" ")return;const li=e.target.closest("li[data-id]");if(li){e.preventDefault();select(li.dataset.id,true)}});
+$("m-fit").addEventListener("click",()=>{if(MAP)fitAll()});
+$("m-home").addEventListener("click",()=>{if(MAP)MAP.setView(centre(C[cur]),LIVEZ)});
+$("m-open").addEventListener("click",()=>{openOnly=!openOnly;paint()});
+setInterval(()=>{if(view==="map"&&MAP){paint();if(sel&&pop&&pop.isOpen()){const it=allItems().find(x=>x.id===sel);if(it)pop.setContent(popHTML(it))}}else if(view==="education")education()},60000);
+$("e-f").addEventListener("click",e=>{const b=e.target.closest("[data-ef]");if(!b)return;ef=b.dataset.ef;education()});
+$("e-scope").addEventListener("click",e=>{const b=e.target.closest("[data-es]");if(!b)return;eduScope=b.dataset.es;education()});
+$("e-q").addEventListener("input",e=>{eduQuery=e.target.value;clearTimeout(eduTimer);eduTimer=setTimeout(education,100)});
+$("e-qclr").addEventListener("click",()=>{eduQuery="";$("e-q").value="";$("e-q").focus();education()});
+$("p-list").addEventListener("click",e=>{const b=e.target.closest("[data-sign]");if(!b)return;const s=store.get("oc-signed",{}),k=b.dataset.sign;if(s[k])delete s[k];else s[k]=1;store.set("oc-signed",s);petitions()});
+$("p-form").addEventListener("submit",e=>{e.preventDefault();const v=$("p-in").value.trim();if(!v)return;const m=store.get("oc-pet-"+cur,[]);m.unshift(v);store.set("oc-pet-"+cur,m);$("p-in").value="";petitions()});
+$("l-f").addEventListener("click",e=>{const b=e.target.closest("[data-lf]");if(!b)return;lf=b.dataset.lf;landmarks()});
+$("c-f").addEventListener("click",e=>{const b=e.target.closest("[data-cf]");if(!b)return;cf=b.dataset.cf;calDay=null;calendar()});
+$("c-mode").addEventListener("click",e=>{const b=e.target.closest("[data-cm]");if(!b)return;calMode=b.dataset.cm;if(calMode==="grid"&&typeof calMonth==="number")calGMonth=calMonth;calDay=null;calendar()});
+$("c-months").addEventListener("click",e=>{const b=e.target.closest("[data-cmn]");if(!b)return;const v=b.dataset.cmn;if(v==="all"||v==="soon"){calMode="list";calMonth=v}else{const m=+v;if(calMode==="grid"){calGMonth=m;calDay=null}else{calMonth=calMonth===m?"all":m}}calendar()});
+$("c-q").addEventListener("input",e=>{calQuery=e.target.value;clearTimeout(calTimer);calTimer=setTimeout(calendar,110)});
+$("c-qclr").addEventListener("click",()=>{calQuery="";$("c-q").value="";$("c-q").focus();calendar()});
+$("c-gprev").addEventListener("click",()=>{if(--calGMonth<1){calGMonth=12;calYear--}calDay=null;calendar()});
+$("c-gnext").addEventListener("click",()=>{if(++calGMonth>12){calGMonth=1;calYear++}calDay=null;calendar()});
+$("c-gtoday").addEventListener("click",()=>{calYear=calNow.getFullYear();calGMonth=calNow.getMonth()+1;calDay=null;calendar()});
+$("c-gclear").addEventListener("click",()=>{calDay=null;calendar()});
+$("c-grid").addEventListener("click",e=>{const b=e.target.closest("[data-day]");if(!b)return;const d=+b.dataset.day;calDay=calDay===d?null:d;calendar()});
+$("c-next").addEventListener("click",e=>{const b=e.target.closest("[data-next-ics]");if(!b)return;const ev=calGetEvents(cur).all.find(x=>x.id===b.dataset.nextIcs);if(ev)calExportICS(ev)});
+$("c-list").addEventListener("click",e=>{
+ const b=e.target.closest("[data-act]");if(!b)return;
+ const card=b.closest("[data-eid]");if(!card)return;
+ const eid=card.dataset.eid,ev=calGetEvents(cur).all.find(x=>x.id===eid);if(!ev)return;
+ if(b.dataset.act==="save"){
+  const s=calSavedMap();if(s[eid])delete s[eid];else s[eid]=1;store.set("oc-ev-save",s);calendar();
+ }else if(b.dataset.act==="ics"){
+  calExportICS(ev);
+ }else if(b.dataset.act==="del"&&ev.mine){
+  const m=store.get("oc-ev-"+cur,[]);
+  const i=m.findIndex((x,idx)=>(x.id||("u"+idx+"_"+x.d))===ev.uid);
+  if(i>-1){m.splice(i,1);store.set("oc-ev-"+cur,m);calInvalidate(cur);calendar()}
+ }
+});
+$("c-form").addEventListener("submit",e=>{
+ e.preventDefault();
+ const n=$("c-name").value.trim(),d=$("c-date").value;if(!n||!d)return;
+ const v=$("c-place").value.trim(),desc=$("c-desc").value.trim();
+ const m=store.get("oc-ev-"+cur,[]);
+ m.push({id:Date.now().toString(36),n,d,t:$("c-type").value,v,desc});
+ store.set("oc-ev-"+cur,m);calInvalidate(cur);
+ $("c-name").value="";$("c-place").value="";$("c-desc").value="";
+ const parts=d.split("-").map(Number);
+ if(calMode==="grid"){calYear=parts[0];calGMonth=parts[1];calDay=parts[2]}
+ else if(typeof calMonth==="number"&&calMonth!==parts[1])calMonth="all";
+ if(cf!=="All"&&cf!==$("c-type").value)cf="All";
+ $("c-msg").textContent=`Added "${n}" to ${C[cur].n} calendar.`;
+ setTimeout(()=>{if($("c-msg"))$("c-msg").textContent=""},3500);
+ calendar();
+});
+window.addEventListener("hashchange",route);
+applyMode();route();
+}
+</script>
+</body>
+</html>
